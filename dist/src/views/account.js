@@ -4,7 +4,8 @@ const settingNames={exam:'학습 범위',examDate:'시험 예정일',lesson:'마
 const show=value=>typeof value==='boolean'?(value?'저장함':'저장 안 함'):typeof value==='object'?`${value.lastObjective||'시작 전'} · ${value.lessonStep+1}단계`:value==='midterm'?'중간':value==='final'?'기말':value||'설정 안 함';
 export function accountView(api) {
   const auth=api.account,session=auth.session;
-  const privacy=el('section',{class:'panel account-privacy'},el('h2',{},'저장과 동기화'),el('ul',{class:'privacy-list'},
+  const privacy=el('section',{class:'panel account-privacy'},el('h2',{},'하나의 계정, 앱별 학습 기록'),el('p',{},'기존 인터넷보안 계정이 WEB LAB 공통 계정으로 이어집니다. 같은 이메일과 비밀번호로 정보처리기사 학습실에도 로그인할 수 있습니다. 기존 계정과 기록은 유지됩니다.'),link('정보처리기사 학습실의 계정 화면 ↗','https://hyungminyoon1.github.io/engineer-practice/#account','link'),el('ul',{class:'privacy-list'},
+    el('li',{},'이 브라우저의 로그아웃은 두 학습실에 반영됩니다. 비밀번호는 공통입니다. 학습 기록과 초기화는 앱별로 분리됩니다.'),
     el('li',{},'비로그인 기록은 이 브라우저에만 남습니다. 로그인 뒤 가져오기를 선택해야 계정에 합쳐집니다.'),
     el('li',{},'이메일과 학습 진도를 저장하며 이름·전화번호는 받지 않습니다. 비밀번호와 로그인 세션은 Neon 인증 서비스가 처리하고, 접속 IP·브라우저 정보가 인증 기록에 포함될 수 있습니다.'),
     el('li',{},'읽기와 풀이는 합치고, 서로 다른 북마크·설정 변경은 선택을 요청합니다. 기기 시각으로 덮어쓰지 않습니다.'),
@@ -25,7 +26,7 @@ export function accountView(api) {
       el('ul',{class:'conflict-list'},session.conflicts.map(c=>el('li',{},el('strong',{},c.kind==='bookmark'?`문제 북마크 · ${c.key}`:settingNames[c.key]),el('span',{},`계정: ${show(c.remote)}`),el('span',{},`이 기기: ${show(c.local)}`)))),
       el('div',{class:'button-row'},btn('계정의 값 유지',()=>api.resolveAccount('remote')),btn('이 기기의 값 적용',()=>api.resolveAccount('local'),'secondary')));
     const blocked=session.blocked&&el('section',{class:'panel'},el('h2',{},session.blocked==='epoch'?'다른 기기에서 기록을 초기화했습니다':session.blocked==='writer'?'모의고사 진행 기기가 바뀌었습니다':'자동 동기화를 멈췄습니다'),el('p',{},'이 기기의 기록을 덮어쓰지 않았습니다. 백업을 내려받고 최신 계정 기록으로 다시 연결할 수 있습니다.'),el('div',{class:'button-row'},btn('현재 학습 기록 백업',()=>api.exportBackup(),'secondary'),btn('저장 원본 내려받기',()=>api.exportPending(),'secondary'),btn('계정 기록으로 다시 연결',()=>api.recoverAccount(),'',{disabled:session.busy})));
-    return fragment(pageHead('계정과 동기화','PC와 휴대폰에서 같은 진도를 이어가세요.'),el('div',{class:'account-layout'},el('div',{class:'stack'},body,conflict,blocked),privacy));
+    return fragment(pageHead('WEB LAB 계정','인터넷보안 진도를 PC와 휴대폰에서 이어가세요.'),el('div',{class:'account-layout'},el('div',{class:'stack'},body,conflict,blocked),privacy));
   }
   const mode=auth.mode==='account'?'signin':auth.mode;
   const titles={signin:'로그인',signup:'계정 만들기',verify:'이메일 인증',reset:'비밀번호 찾기','reset-confirm':'새 비밀번호 설정'};
@@ -40,5 +41,5 @@ export function accountView(api) {
     mode==='reset'&&el('p',{class:'muted'},'등록한 이메일로 인증번호를 받은 뒤 새 비밀번호를 설정합니다.'),
     auth.error&&note(auth.error,'error'),auth.message&&note(auth.message));
   const tabs=el('div',{class:'button-row auth-tabs'},[['signin','로그인'],['signup','가입'],['reset','비밀번호 찾기'],['verify','이메일 인증']].map(([id,label])=>btn(label,()=>api.authMode(id),mode===id?'':'secondary small',{disabled:auth.busy,'aria-pressed':mode===id})));
-  return fragment(pageHead('계정과 동기화','이메일을 인증한 계정에 학습 진도를 저장합니다.'),el('div',{class:'account-layout'},el('section',{class:'panel account-panel'},tabs,form,link('로그인 없이 학습하기','#home','link')),privacy));
+  return fragment(pageHead('WEB LAB 계정','기존 이메일과 비밀번호를 그대로 사용하세요.'),el('div',{class:'account-layout'},el('section',{class:'panel account-panel'},tabs,form,btn('기존 WEB LAB 로그인 연결',()=>api.useExistingAccount(),'secondary',{disabled:auth.busy}),link('로그인 없이 학습하기','#home','link')),privacy));
 }

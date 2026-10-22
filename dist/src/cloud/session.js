@@ -39,8 +39,8 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
         const next=prepare(box,catalog);
         if(!next.flight)break;
         if(!box.flight&&!persist(next))break;
-        const flight=box.flight;
-        const response=await transport.rpc({sync:'study_sync',exam:'study_exam',reset:'study_reset'}[flight.kind],flight.request);
+        const flight=box.flight;await identity();if(closed)return;
+        const response=await transport.rpc({sync:'study_sync',exam:'study_exam',reset:'study_reset'}[flight.kind],flight.request,user.id);
         if(closed||!durable)return;
         lastResponse=response;
         const accepted=acknowledge(box,response,catalog);
@@ -49,7 +49,7 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
         if(schedule&&box.pending.length)await new Promise(resolve=>setTimeout(resolve,600));
       }
       if(pull&&!closed&&durable&&!box.flight&&!box.blocked&&!box.conflicts.length){
-        const cloud=await transport.rpc('study_pull');if(closed)return;
+        const cloud=await transport.rpc('study_pull',undefined,user.id);if(closed)return;
         rememberClock(cloud);persist(refresh(box,cloud,catalog));
       }
     }catch(e){error=publicError(e);if(authFailure(e))needsLogin=true;else if(permanentFailure(e)&&box?.flight)persist({...box,blocked:'invalid'});}
@@ -70,7 +70,7 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
       if(!loaded.ok){durable=false;error=storageMessages[loaded.reason];emit();return;}
       box=loaded.box;busy=true;error='';emit();
       try{
-        await identity();const cloud=validateCloud(await transport.rpc('study_pull'),catalog,user.id);if(closed)return;
+        await identity();const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
         rememberClock(cloud);persist(box?refresh(box,cloud,catalog):newOutbox(cloud));
       }catch(e){error=publicError(e);if(authFailure(e))needsLogin=true;}finally{busy=false;emit();}
       if(box?.flight||box?.pending.length)later();
@@ -85,7 +85,7 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
     async resolve(choice){if(!box)return;persist(resolveConflicts(box,choice,catalog,crypto.randomUUID()));await this.flush();},
     async recover(){
       if(closed||busy)return;busy=true;emit();
-      try{await identity();const cloud=validateCloud(await transport.rpc('study_pull'),catalog,user.id);if(closed)return;
+      try{await identity();const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
         durable=true;error='';needsLogin=false;rememberClock(cloud);persist(newOutbox(cloud),true);
       }catch(e){error=publicError(e);}finally{busy=false;emit();}
     },

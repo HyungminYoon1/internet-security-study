@@ -53,3 +53,11 @@ Envelope는 `userId, epoch, revision, serverNow, state, versions, examWriter`를
 - 로컬 프론트엔드의 인증 테스트에는 Neon의 localhost 허용이 필요하다. 검증 후 해제하고 공개 origin만 남긴다. DB Free를 유료로 전환하는 자동화는 없다.
 
 공식 구조 참고: [Neon Auth](https://neon.com/docs/auth/overview), [인증 흐름](https://neon.com/docs/auth/authentication-flow), [Data API 접근 제어](https://neon.com/docs/data-api/access-control).
+
+## WEB LAB 공통 계정 확장 (2026-10-23)
+
+기존 Neon Auth realm과 UUID/비밀번호는 그대로이며 정보처리기사도 같은 계정을 사용한다. 정보처리기사의 engineer_private와 인터넷보안의 study_private는 별도 저장·초기화 경계다. 기존 테이블과 guest 키는 변경하지 않는다. 로그인 사용 선택은 앱별이며 현재 브라우저의 공통 세션 로그아웃은 두 앱에 반영된다. 다른 기기의 모든 세션을 종료한다고 주장하지 않는다.
+
+새 클라이언트는 web_lab_study_pull/sync/exam/reset을 호출한다. 원래 인자에 p_user_id를 추가하며, invoker helper가 반환한 실제 JWT 사용자와 일치해야 기존 private 구현으로 진입한다. 이 ID는 인증 근거가 아니라 전송 대상 확인 조건이다. 앞의 study_* API는 이전 버전 호환을 위해 그대로 남는다. 인증·동기화 SDK 버전과 공개 endpoint도 유지한다.
+
+공통 BroadcastChannel 메시지는 changed 문자열뿐이며 새 사용자나 토큰을 전달하지 않는다. 알림 또는 focus/session 검사에서 계정이 바뀌면 이전 세션을 닫고 대기본을 보관한다. 각 쓰기도 세션과 서버 ID를 검증하므로 알림 지원만으로 보안을 보장하지 않는다. 통합 운영 검사는 engineer-practice/tools/live-account-check.mjs에서 실제 Auth/Data API와 두 앱을 함께 확인한다. 후보 검증은 기존 Pages origin에 로컬 dist를 브라우저에서만 제공하며 localhost 허용을 추가하지 않는다.

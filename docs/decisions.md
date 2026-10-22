@@ -111,3 +111,12 @@
 - Rationale: preserve recovery choices without claiming localStorage transactions or guaranteed persistence when the browser fails.
 - Affected: architecture.md, storage.js, domain/backup.js, app.js, records view, adversarial/browser regressions.
 - Review: confirmed restore, invalid data preservation, quota/read denial, permanent readback failure and intervening tab changes. Original bytes retained in memory disappear when the tab closes, so the warning requests export before reload.
+
+## D13 — Existing identity becomes a shared WEB LAB account (2026-10-23)
+
+- Context: user approved optional Engineer Practice login/sync using existing Internet Security accounts without losing history.
+- Options: new account realm, identity migration, or reuse the same managed realm and separate app schemas.
+- Decision: retain all existing users, passwords, study tables and guest data; Engineer owns engineer_private independently. Add identity-bound web_lab_study_* wrappers so a late request cannot send one account's queue under another account's cookie. Keep legacy RPCs for compatibility. Notify same-origin tabs using a generic signal and verify session identity independently; use a shared account label and direct app links.
+- Rationale: common credentials without data mixing, destructive migration or repository merger. App reset remains local to its own database namespace; shared-browser logout clears both UIs.
+- Affected: migration 008, cloud/neon/session/auth-events, app/account UI, database tests, README/architecture/account contract and gallery metadata.
+- Review: preserve migration 001–007 checksums; verify actual JWT binding, both apps, browser sessions and old data evidence. Keep known WebKit cookie limitation visible. Do not store tokens in Web Storage or widen Auth origins.

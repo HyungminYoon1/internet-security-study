@@ -22,6 +22,7 @@ async function fixture() {
   await db.exec('REVOKE USAGE ON SCHEMA auth FROM PUBLIC');
   await db.exec(await readFile(new URL('../database/006-bound-identity-helper.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../database/007-exam-active-question-join.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/008-web-lab-identity-guard.sql', import.meta.url), 'utf8'));
   await db.exec(`SET ROLE study_service;
     INSERT INTO study_private.objectives VALUES ('o1'),('o2');
     INSERT INTO study_private.questions VALUES ('q1','o1','f1','midterm','a','["a","b","c","d"]',true),('q2','o2','f2','midterm','b','["a","b","c","d"]',true),('q3','o2','f3','midterm','c','["a","b","c","d"]',true),('q4','o1','f4','midterm','a','["a","b","c","d"]',false);
@@ -44,6 +45,8 @@ test('database sync invariants, isolation and input boundaries', async t => {
       await user('unverified'); await assert.rejects(rpc('study_pull'), /AUTH_REQUIRED/);
       await user('missing'); await assert.rejects(rpc('study_pull'), /AUTH_REQUIRED/);
       await user('alice'); const a = await rpc('study_pull');
+      await assert.rejects(db.query('SELECT public.web_lab_study_pull($1)',[identities.bob]),/AUTH_REQUIRED/);
+      assert.equal((await db.query('SELECT public.web_lab_study_pull($1) AS value',[identities.alice])).rows[0].value.userId,identities.alice);
       assert.equal(a.userId,identities.alice); assert.equal(a.revision,0);
       await rpc('study_sync',request(a,{attempts:[attempt()],read:['o1']}));
       await user('bob'); const b = await rpc('study_pull'); assert.deepEqual(b.state.attempts,[]);

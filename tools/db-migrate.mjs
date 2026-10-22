@@ -7,7 +7,7 @@ try {
   db=await database();
   const exists=(await db.query("SELECT to_regclass('study_private.migrations') IS NOT NULL AS present")).rows[0].present;
   const done=exists ? (await db.query('SELECT name,checksum FROM study_private.migrations')).rows : [];
-  for (const name of ['001-sync.sql','002-exam.sql','003-receipt-versions.sql','004-account-retention.sql','005-identity-initialization.sql','006-bound-identity-helper.sql','007-exam-active-question-join.sql']) {
+  for (const name of ['001-sync.sql','002-exam.sql','003-receipt-versions.sql','004-account-retention.sql','005-identity-initialization.sql','006-bound-identity-helper.sql','007-exam-active-question-join.sql','008-web-lab-identity-guard.sql']) {
     const sql=await readFile(new URL(`../database/${name}`,import.meta.url),'utf8');
     const checksum=createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'), prior=done.find(x=>x.name===name);
     if(prior) { if(prior.checksum!==checksum) throw new Error('MIGRATION_CHANGED'); continue; }

@@ -11,6 +11,7 @@ import { accountView } from './views/account.js';
 import { createNeonTransport, publicError } from './cloud/neon.js';
 import { createCloudSession } from './cloud/session.js';
 import { loadDeviceId } from './cloud/storage.js';
+import {watchAuthChange} from './cloud/auth-events.js';
 
 const root = document.querySelector('#view');
 let toastTimer;
@@ -46,6 +47,19 @@ try {
   const auth = { mode:'signin', email:'', busy:false, error:'', message:'', restoreNotice:'' };
   let deviceId;
   const transport = () => transportPromise ||= createNeonTransport();
+  let identityCheck=false;
+  function disconnectAccount(message){
+    cloud?.stop();cloud=null;accountUser=null;practice=null;pendingBackup=null;backupReadId++;
+    try{storage.setItem(accountModeKey,'guest');}catch{}
+    const guest=repository.load();state=guest.state;storageMessage=guest.ok?'':guest.message;
+    auth.mode='signin';auth.error='';auth.restoreNotice=message;auth.message=message;render();
+  }
+  async function checkIdentity(){
+    if(!cloud||identityCheck||auth.busy)return;identityCheck=true;const prior=cloud;
+    try{const current=await(await transport()).session();if(cloud===prior&&(!current?.emailVerified||current.id!==prior.user.id))disconnectAccount('WEB LAB 로그인 상태가 바뀌었습니다. 이전 계정의 대기 기록을 보관하고 비로그인 기록으로 돌아왔습니다.');}
+    catch{/* Network failure is not evidence of logout. Each write checks identity. */}finally{identityCheck=false;}
+  }
+  watchAuthChange(()=>{if(cloud&&!auth.busy)disconnectAccount('다른 학습실에서 WEB LAB 로그인 상태가 바뀌었습니다. 대기 기록은 기존 계정에 보관했습니다. 계정 화면에서 다시 연결해 주세요.');});
   let backupReadId = 0;
   let filters = { search: '', week: 'all', kind: 'all', level: 'all', bookmarks: false, page: 0 };
   const caseState = {};
@@ -130,6 +144,7 @@ try {
   }
   function cloudChanged(){
     if(cloud?.state)state=cloud.state;
+    if(cloud?.needsLogin)void checkIdentity();
     if(['#account','#exam'].includes(location.hash))render();else updateShell();
   }
   async function activateAccount(user){
@@ -169,6 +184,7 @@ try {
       finally{values.password='';values.otp='';auth.busy=false;render();}
     },
     async syncAccount(){await cloud?.flush({pull:true});render();},
+    async useExistingAccount(){if(auth.busy)return;auth.busy=true;auth.error='';render();try{await activateAccount(await(await transport()).session());}catch(error){auth.error=publicError(error);}finally{auth.busy=false;render();}},
     async resolveAccount(choice){try{await cloud?.resolve(choice);}catch(error){toast(error.message);}render();},
     exportPending(){const raw=cloud?.pendingBackup();if(raw)download(raw,'internet-security-account-pending.json');},
     async recoverAccount(){
@@ -263,7 +279,8 @@ try {
   document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); document.querySelector('#main').focus(); });
   window.addEventListener('hashchange', () => { render(true); tick(); });
   window.addEventListener('storage', event => { if(cloud&&(event.key===cloud.key||event.key===null))cloud.storageChanged();if (!cloud&&(event.key === STORAGE_KEY || event.key === null)) { storageMessage = '다른 탭에서 저장소가 바뀌었습니다. 현재 기록을 백업한 뒤 새로고침해 주세요.'; updateShell(); } });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) {tick();void cloud?.flush({pull:true});} });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) {tick();void checkIdentity();void cloud?.flush({pull:true});} });
+  window.addEventListener('focus',()=>void checkIdentity());
   window.addEventListener('online',()=>void cloud?.flush({pull:true}));
   setInterval(tick, 1000);
   render(); tick();
