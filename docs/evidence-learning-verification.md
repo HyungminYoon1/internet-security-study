@@ -42,4 +42,13 @@
 - WEB LAB의 독립 연결 검사 PASS: 새 방문자의 비로그인 홈·계정 화면, 참고 자료를 펼친 개념 화면, 출처와 비교 상세를 펼친 부록, 갤러리 설명·검색·실제 미리보기·실행/소스 링크·320/390px·JavaScript 비활성 대체 링크.
 - 실제 1440×1000 홈과 데스크톱/320px 개념·부록·소개창 캡처를 육안으로 확인했다. 캡처와 실행 보고서는 Git에서 제외되는 각 저장소의 `output/playwright` 아래에 보관한다.
 
-로컬 검증과 원격 CI·공개 배포는 별개다. 원격 결과와 공개 파일/브라우저 확인은 실행 후 아래에 기록한다.
+로컬 검증과 원격 CI·공개 배포는 별개다.
+
+## 원격 CI와 공개 배포
+
+- **REMOTE_CI**: 구현 커밋 `12fdd387f9e95b0f0afdc5f21e73e0285fbfd522`, [Actions 39784093876](https://github.com/HyungminYoon1/internet-security-study/actions/runs/39784093876). Windows/Linux verify, package, deploy 모두 SUCCESS. Linux의 Chromium 및 계정 어댑터 브라우저 단계도 성공했다.
+- **LIVE_FILES**: 공개 Pages의 39개 dist 파일 모두 HTTP 200이며 로컬 바이트와 일치했다. 배포 제어 파일도 포함하며 공개 파일을 생략하지 않았다.
+- **LIVE_BROWSER**: 공개 앱에서 Chromium 전체 **25/25 PASS**, 처리되지 않은 pageerror 없음. 별도 연결 검사에서 비로그인 홈, 계정 화면, 공식 참고 자료, 독립 부록과 320px 레이아웃 PASS.
+- **PREVIEW**: 성공한 공개 앱의 새 방문자 홈을 1440×1000 JPEG로 촬영해 WEB LAB 미리보기로 사용했다. 자동 시험은 격리 컨텍스트의 합성 로컬 기록을 사용하며 기존 방문자·서버 기록을 변경하지 않았다.
+- **REPRODUCIBILITY**: part-1~4를 다시 실행한 13개 JSON의 SHA-256이 모두 동일하다. 다른 20개 WEB LAB 소개 객체와 20개 JPEG는 변경 전 기준과 동일하다.
+- 이 결과 추가 커밋은 검증 문서만 변경한다. 검증한 앱의 dist 바이트를 변경하지 않으며 후속 커밋의 배포 상태는 해당 SHA의 Actions에서 확인한다.
