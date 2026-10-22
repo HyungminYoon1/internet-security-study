@@ -4,6 +4,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { validateWeek } from '../../dist/src/domain/content.js';
 import { applyQuestionRevisions } from './question-revisions.mjs';
+import { applyEvidenceLearning } from './evidence-learning.mjs';
 const weeks = [];
 let week, objective;
 const ref = (title, url) => ({ title, url });
@@ -1073,6 +1074,7 @@ console.log(JSON.stringify({peerReview:weeks.map(w=>({week:w.id,questions:w.ques
 // BUILD_OUTPUT: Explicit authored records above are serialized, never expanded.
 for (const w of weeks) {
   applyQuestionRevisions(w);
+  applyEvidenceLearning(w);
   validateWeek(w);
   const target={5:45,6:50,7:50}[w.number];
   assert(w.questions.length>=target,`${w.id}: minimum ${target}`);

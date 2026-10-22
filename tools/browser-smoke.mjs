@@ -52,7 +52,7 @@ async function check(name, fn) {
 try {
   browser = await ({ chromium, firefox }[browserName]).launch({ headless: true });
   await check('correction comparisons show both explanations, evidence and unconfirmed exam guidance', async () => {
-    const { page } = await fresh(); await goto(page, 'scope');
+    const { page } = await fresh(); await goto(page, 'appendix');
     await page.locator('#correction-search').fill('수신자 공개키');
     const card = page.locator('.correction').filter({ hasText: '수신자 공개키' }).first();
     await card.locator('summary').first().click();
@@ -79,17 +79,24 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.screenshot({ path: resolve(output, 'corrections-mobile.png'), fullPage: true });
   });
-  await check('correction comparisons remain available inside the relevant lesson', async () => {
+  await check('evidence learning keeps disputes in an optional appendix', async () => {
     const { page } = await fresh();
-    const objective = data.objectives.find(o => o.correctionIds.includes('w02-correction-11'));
-    await goto(page, `lesson/${objective.id}`);
-    const card = page.locator('.lesson-body .correction').filter({ hasText: '수신자 공개키' });
-    assert.equal(await card.count(), 1, 'a corrected-only notice hides the handout conflict');
-    await card.locator('summary').first().focus(); await page.keyboard.press('Enter');
-    assert.match(await card.innerText(), /교안의 설명/);
-    assert.match(await card.innerText(), /수정·보완 근거/);
+    await goto(page, 'lesson/w02-signature');
+    for (const label of ['STEP 01 개념 이해', 'STEP 02 풀이 예제', 'STEP 03 스스로 설명', 'STEP 04 문제 적용']) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      assert.equal(await page.locator('.lesson-body .correction').count(), 0);
+      assert.doesNotMatch(await page.locator('.lesson-body').innerText(), /교안|교수님|정정/);
+    }
+    await page.locator('.lesson-references summary').click();
+    assert(await page.locator('.lesson-references a[href^="https://"]').count() > 0);
+    await goto(page, 'scope');
+    await page.getByRole('heading', { name: '학습 범위와 출처', exact: true }).waitFor();
+    assert.equal(await page.locator('.correction').count(), 0);
+    await page.getByRole('link', { name: '부록 · 교안 비교와 페이지별 대응', exact: true }).click();
+    await page.getByRole('heading', { name: '부록 · 교안 비교', exact: true }).waitFor();
+    assert.equal(await page.locator('.correction').count(), 149);
   });
-  await check('correction comparisons appear after grading but never inside an active mock exam', async () => {
+  await check('practice and exam feedback teach the principle without embedded handout disputes', async () => {
     const { page } = await fresh(); await goto(page, 'practice');
     const q = data.questionMap.get('w02-q046');
     await page.locator('#question-search').fill(q.prompt);
@@ -99,9 +106,15 @@ try {
     await page.getByRole('radio').first().check();
     await page.getByRole('button', { name: '정답 확인', exact: true }).click();
     await page.locator('#feedback').waitFor();
-    assert(await page.locator('#feedback .correction').count() > 0, 'question explanations need the same comparison');
+    assert.equal(await page.locator('#feedback .correction').count(), 0);
+    assert.match(await page.locator('#feedback').innerText(), /개인키.*공개키/);
+    assert.doesNotMatch(await page.locator('#feedback').innerText(), /교안|교수님|정정/);
     await goto(page, 'exam'); await page.locator('#mock-count').selectOption('20');
     await page.getByRole('button', { name: '60분 모의고사 시작 →' }).click();
+    assert.equal(await page.locator('.correction').count(), 0);
+    await page.getByRole('button', { name: '답안 제출', exact: true }).click();
+    await page.locator('#confirm-yes').click();
+    await page.getByRole('heading', { name: '모의고사 결과', exact: true }).waitFor();
     assert.equal(await page.locator('.correction').count(), 0);
   });
   await check('correction comparisons treat source summaries and rationales as text at mobile width', async () => {
@@ -112,7 +125,7 @@ try {
     c.verificationReason = '검증 근거 <script>window.injectedCorrection=1</script> 내용도 문자입니다.';
     await page.route('**/content/week-02.json', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(original) }));
     await page.reload(); await page.getByRole('heading', { name: '오늘의 학습', exact: true }).waitFor();
-    await goto(page, 'scope'); await page.locator('#correction-search').fill('injectedCorrection');
+    await goto(page, 'appendix'); await page.locator('#correction-search').fill('injectedCorrection');
     const card = page.locator('.correction'); await card.locator('summary').first().click();
     assert.equal(await page.evaluate(() => window.injectedCorrection), undefined);
     assert.equal(await card.locator('img, script').count(), 0);
@@ -217,7 +230,7 @@ try {
     const { page } = await fresh({ mobile: true });
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      for (const route of ['home', 'learn', `lesson/${data.objectives[0].id}`, 'practice', 'review', 'cases', 'case/firewall', 'case/logs', 'case/response', 'exam', 'scope', 'records']) {
+      for (const route of ['home', 'learn', `lesson/${data.objectives[0].id}`, 'practice', 'review', 'cases', 'case/firewall', 'case/logs', 'case/response', 'exam', 'scope', 'appendix', 'records']) {
         await goto(page, route);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `overflow at ${route}, ${width}px`);
       }

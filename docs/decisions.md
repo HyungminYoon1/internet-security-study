@@ -1,5 +1,15 @@
 # Decision log
 
+## D12 — Technical evidence in lessons, handout comparison in an appendix (2026-10-22)
+
+- Context: the user explicitly requested that researched, current technical evidence determine the app content and that repeated criticism of handouts move to a separate optional appendix. This supersedes D05’s placement in lessons and feedback, not its evidence preservation.
+- Options: hide cards only; delete comparison records; curate the active manuscript and move preserved comparisons into their own route. Choose the last option so the lesson itself no longer repeats the dispute.
+- Decision: remove comparison cards from all four lesson steps, practice feedback and exam results. #scope presents curriculum and primary references; #appendix retains all 149 comparisons, page coverage, search and exam-uncertainty labels. Edit current explanations/checks and question wording without changing grading meaning or identities. Explain the published OWASP 2025 list directly, preserving historical evidence separately.
+- Rationale: learners should understand the actual principle and its applicable conditions without repeated source disputes. Historical mechanisms keep their version labels rather than being falsely presented as current recommendations.
+- Preservation: 144 objectives, 631 active questions, 58 immutable retired definitions, grading IDs/keys/families, page coverage and 149 evidence records stay compatible. No storage-key, account, RLS, database, queue, retention or billing change; no operational learner data is used.
+- Affected: architecture/content contract/README, views and routes, canonical evidence-learning manuscript plus generation hooks and week JSON, focused content/browser regressions. WEB LAB metadata/preview are changed in its independent repository under the same user request.
+- Review: source-text guards and regeneration, all current teaching strings, old-definition hashes and grading identity comparison, lesson/reference/appendix/practice/results/backup flows at desktop/320/390 widths, account adapter regression, exact-commit CI and live asset/UI verification. Primary-source checks and software tests are not a full new audit of every historical reference or a guarantee of exam results.
+
 ## D11 — Content replacement without rewriting learning history (2026-10-17)
 
 - Context: the user requested substantive concept learning rather than questions about spotting handout mistakes. Existing records refer to question IDs and answer keys.

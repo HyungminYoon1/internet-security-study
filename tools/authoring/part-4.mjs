@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { applyCorrectionComparisons } from './correction-comparisons.mjs';
 import { applyQuestionRevisions } from './question-revisions.mjs';
+import { applyEvidenceLearning } from './evidence-learning.mjs';
 
 // All teaching and questions below are individually authored. Helpers only serialize fields.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -282,6 +283,7 @@ function emit(week, title, overview, refs, target) {
   const { validateWeek } = awaitValidator;
   applyCorrectionComparisons(data);
   applyQuestionRevisions(data);
+  applyEvidenceLearning(data);
   validateWeek(data);
   if (ownQuestions.length < target) throw new Error(`w${week}: target missing`);
   for (const o of ownObjectives) if (ownQuestions.filter(q => q.objectiveId === o.id).length < 3) throw new Error(`${o.id}: questions missing`);

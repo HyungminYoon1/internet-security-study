@@ -5,7 +5,7 @@ import { createRepository, STORAGE_KEY } from './storage.js';
 import { el, btn, prettyTime } from './views/ui.js';
 import { homeView, curriculumView, lessonView, reviewView } from './views/learn.js';
 import { practiceView, examView, resultView } from './views/practice.js';
-import { scopeView, recordsView } from './views/records.js';
+import { scopeView, appendixView, recordsView } from './views/records.js';
 import { casesView, caseView } from './views/cases.js';
 import { accountView } from './views/account.js';
 import { createNeonTransport, publicError } from './cloud/neon.js';
@@ -34,7 +34,7 @@ const uid = prefix => `${prefix}-${crypto.randomUUID()}`;
 try {
   const weeks = await Promise.all(WEEK_NUMBERS.map(async number => {
     const url = new URL(`../content/week-${String(number).padStart(2, '0')}.json`, import.meta.url);
-    const response = await fetch(url); if (!response.ok) throw new Error(`${number}주차 교재를 읽을 수 없습니다.`);
+    const response = await fetch(url); if (!response.ok) throw new Error(`${number}주차 학습 자료를 읽을 수 없습니다.`);
     return response.json();
   }));
   const data = buildCatalog(weeks);
@@ -92,6 +92,7 @@ try {
     else if (route === 'exam') view = examView(api);
     else if (route === 'results') view = resultView(api, param);
     else if (route === 'scope') view = scopeView(api);
+    else if (route === 'appendix') view = appendixView(api);
     else if (route === 'records') view = recordsView(api);
     else if (route === 'cases') view = casesView(api);
     else if (route === 'case') view = caseView(api, param);

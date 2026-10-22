@@ -4,6 +4,20 @@ import { correctionCard } from './corrections.js';
 
 export function scopeView(api) {
   const { data } = api;
+  return fragment(pageHead('학습 범위와 출처', '공식 표준·기술 문서에 근거해 원리와 적용 조건을 학습합니다.', null, 'SCOPE & REFERENCES'),
+    el('div', { class: 'scope-stats' }, el('span', {}, el('strong', {}, data.weeks.length), '개 주차'), el('span', {}, el('strong', {}, data.objectives.length), '개 개념'), el('span', {}, el('strong', {}, data.questions.length), '개 문항')),
+    el('p', {}, '중간 1–7주차 · 기말 9–14주차. 개념 설명과 문제의 판단 기준은 확인한 기술 근거를 따릅니다. 과거 기술은 해당 버전의 구조를 배우는 사례로 구분하며 현재 운영 권고와 혼동하지 않습니다.'),
+    el('div', { class: 'stack' }, data.weeks.map(w => el('details', { class: 'audit-week' },
+      el('summary', {}, `${w.number}주차 · ${w.title}`, el('small', {}, `${w.objectives.length}개 개념 · ${w.questions.length}문항`)),
+      el('div', { class: 'audit-detail' }, el('p', {}, w.overview),
+        el('h2', {}, '학습 개념'), el('ul', { class: 'privacy-list' }, w.objectives.map(o => el('li', {}, link(o.title, `#lesson/${o.id}`, 'link')))),
+        el('h2', {}, '참고 자료'), el('ul', { class: 'privacy-list' }, w.references.map(ref => el('li', {}, el('a', { href: ref.url, target: '_blank', rel: 'noopener noreferrer', class: 'link' }, ref.title)))))))),
+    note('모의고사의 문항 수와 구성은 연습용입니다. 실제 시험의 출제 비중·정답표를 뜻하지 않습니다.'),
+    link('부록 · 교안 비교와 페이지별 대응', '#appendix', 'link'));
+}
+
+export function appendixView(api) {
+  const { data } = api;
   const filters = { search: '', week: 'all', status: 'all' };
   const count = el('p', { id: 'correction-count', class: 'muted', role: 'status', 'aria-live': 'polite' });
   const list = el('div', { id: 'correction-list' });
@@ -32,9 +46,9 @@ export function scopeView(api) {
         el('div', { class: 'table-wrap' }, el('table', { class: 'comparison coverage-table' }, el('thead', {}, el('tr', {}, ['쪽', '교안 내용', '연결된 학습'].map(t => el('th', { scope: 'col' }, t)))), el('tbody', {}, rows))),
         w.references.length > 0 && el('details', {}, el('summary', { class: 'link' }, '추가 참고자료'), el('ul', { class: 'privacy-list' }, w.references.map(ref => el('li', {}, el('a', { href: ref.url, target: '_blank', rel: 'noopener noreferrer', class: 'link' }, ref.title)))))));
   });
-  return fragment(pageHead('학습 범위와 정정 안내', '교안의 설명과 검증한 내용을 비교하고, 시험 전에 확인할 항목을 찾아보세요.', null, 'SCOPE & EVIDENCE'),
+  return fragment(pageHead('부록 · 교안 비교', '필요할 때 교안과 기술 근거의 차이, 페이지별 학습 연결을 확인하세요.', link('학습 범위·출처', '#scope', 'button secondary small'), 'APPENDIX'),
     el('div', { class: 'scope-stats' }, el('span', {}, el('strong', {}, '13'), '개 교안'), el('span', {}, el('strong', {}, '315'), '쪽 확인'), el('span', {}, el('strong', {}, data.objectives.length), '개 학습 개념'), el('span', {}, el('strong', {}, data.questions.length), '개 문항'), el('span', {}, el('strong', {}, data.corrections.length), '개 정정·맥락 보완')),
-    note('기술적으로 확인한 내용과 실제 시험의 채점 기준은 별개입니다. 교수님 확인 필요 표시가 있는 항목은 시험 전에 문의하세요. 앱의 학습·채점 기준은 교수님이 확정한 답안이 아닙니다.'),
+    note('이 부록은 비교 이력을 보존한 참고 자료입니다. 본문과 문제는 확인한 기술 근거를 기준으로 구성하며, 아래의 시험 관련 표시는 실제 시험 기준을 확인했다는 뜻이 아닙니다.'),
     el('section', { 'aria-labelledby': 'correction-heading' }, el('h2', { id: 'correction-heading' }, '교안 설명과 검증 내용 비교'),
       el('p', { class: 'muted correction-intro' }, '교안의 주장과 검토할 표현을 요약했습니다. 149건에는 기술 내용 정정, 조건 보완, 근거 미확인 항목이 함께 포함됩니다.'), controls, count, list),
     el('section', { class: 'coverage-section' }, el('h2', {}, '페이지별 학습 범위'), el('p', { class: 'muted' }, '중간 1–7주차 · 기말 9–14주차. 원문 PDF 쪽 번호와 관련 학습을 연결합니다.'), coverage),

@@ -26,8 +26,8 @@ Mock exams preserve generated order/option IDs and original deadline on reload; 
 
 ## Content truth and coverage
 
-Track every supplied page in coverage entries (teaching, summary, historical or blank/administrative). Substantive topics link to objectives and questions; non-teaching pages have explicit reasons. Verify conflicting technical claims with primary references. Distinguish verified correction, historical/version context and unresolved/excluded claims. Never teach a known error as fact or count an unresolved claim as a correct answer. Modern supplementary context is labelled separately from course scope.
+Track every supplied page in coverage entries (teaching, summary, historical or blank/administrative). Substantive topics link to objectives and questions; non-teaching pages have explicit reasons. Verify conflicting technical claims with primary references. Distinguish verified correction, historical/version context and unresolved/excluded claims. Never teach a known error as fact or count an unresolved claim as a correct answer. The 2026-10-22 user-approved content policy makes verified primary technical references the authority for teaching and grading. Handouts define topic/week coverage, not technical truth. Teach current principles directly; label historical/version-specific mechanisms by their actual context. Keep handout comparisons and instructor-exam uncertainty in the optional #appendix route only; #scope lists curriculum and primary references. Lessons and graded feedback do not embed comparison cards. Preserve prior question definitions and grading identities.
 
 ## Encoding
 
-UTF-8 without BOM, CRLF text as declared in .gitattributes. The pinned Neon SDK is the only new browser runtime integration and is self-hosted in a reproducible bundle. The gallery is a separate repository and is not changed by this account-sync task.
+UTF-8 without BOM, CRLF text as declared in .gitattributes. The pinned Neon SDK is the only new browser runtime integration and is self-hosted in a reproducible bundle. The gallery is a separate repository; its descriptions and actual previews are updated independently when authorized.
