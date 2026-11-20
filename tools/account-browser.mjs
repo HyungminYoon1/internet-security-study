@@ -20,11 +20,6 @@ fixture.cloud.serverNow=Date.now();
 ${authErrors}
 export async function createNeonTransport(){return{
  session:async()=>fixture.user,
- signIn:async()=>fixture.emptySession?null:fixture.user={id:'${userId}',email:'fixture@example.invalid',emailVerified:true},
- signUp:async()=>{fixture.signups=(fixture.signups||0)+1;fixture.user=null;},
- verify:async(email,otp)=>{if(otp!=='123456')throw{code:'INVALID_OTP'};fixture.user={id:'${userId}',email,emailVerified:true};},
- resend:async()=>{},requestReset:async()=>{},resetPassword:async()=>{fixture.resets=(fixture.resets||0)+1;},
- signOut:async()=>{fixture.user=null;},
  rpc:async(name,request)=>{
    fixture.calls++;
    if(name==='study_pull'){if(fixture.failPull)throw new Error('NETWORK');return structuredClone(fixture.cloud);}
@@ -44,11 +39,17 @@ async function check(name,fn){
  catch(e){results.push({name,status:'FAIL',message:e.message});console.error('FAIL',name,e.message);await page.screenshot({path:resolve(output,`account-ui-fail-${results.length}.png`)}).catch(()=>{});}
  finally{await context.close();}
 }
-async function login(page){await page.goto(base+'#account');await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('not-a-real-password');await page.locator('.auth-form').getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('button',{name:'지금 동기화',exact:true}).waitFor();}
+async function connectFixture(page){
+ await page.waitForFunction(()=>window.__accountTest);
+ await page.evaluate(id=>{window.__accountTest.user={id,email:'fixture@example.invalid',emailVerified:true};},userId);
+ await page.getByRole('button',{name:'기존 WEB LAB 로그인 연결',exact:true}).click();
+ await page.getByRole('button',{name:'지금 동기화',exact:true}).waitFor();
+}
+async function login(page){await page.goto(base+'#account');await connectFixture(page);}
 async function settle(page){await page.getByText(/마지막 동기화 ·/).waitFor();}
 try{
  browser=await chromium.launch({headless:true});
- await check('guest original survives login, explicit additive import and logout',async page=>{
+ await check('guest original survives login, explicit additive import and return to guest',async page=>{
   await page.goto(base);const guest=initialState();guest.read=[objective];guest.bookmarks=['w01-q001'];const raw=JSON.stringify(guest);
   await page.evaluate(({guestKey,raw})=>localStorage.setItem(guestKey,raw),{guestKey,raw});await page.reload();
   await login(page);await settle(page);assert.match(await page.locator('.account-panel .muted').innerText(),/읽기 0개/);
@@ -57,13 +58,13 @@ try{
   await page.getByRole('button',{name:'이 브라우저 기록 가져오기',exact:true}).click();await page.locator('#confirm-yes').click();
   await page.waitForFunction(()=>document.querySelector('.account-panel .muted')?.textContent.includes('읽기 1개'));await settle(page);
   assert.match(await page.locator('.account-panel .muted').innerText(),/읽기 1개/);
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.locator('.auth-form').waitFor();
+  await page.getByRole('button',{name:'비로그인 학습으로 전환',exact:true}).click();await page.getByRole('link',{name:'WEB LAB 계정으로 로그인'}).waitFor();
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),guestKey),raw);
   const persisted=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!persisted.includes('not-a-real-password'));assert.ok(!persisted.includes('fixture@example.invalid'));
  });
  await check('initial connection failure offers a working manual retry',async page=>{
   await page.goto(base+'#account');await page.waitForFunction(()=>window.__accountTest);await page.evaluate(()=>window.__accountTest.failPull=true);
-  await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('not-a-real-password');await page.locator('.auth-form').getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('button',{name:'지금 동기화',exact:true}).waitFor();
+  await connectFixture(page);
   await page.getByText('아직 계정 기록을 불러오지 못했습니다.',{exact:true}).waitFor();
   await page.evaluate(()=>window.__accountTest.failPull=false);await page.getByRole('button',{name:'지금 동기화',exact:true}).click();await settle(page);
  });
@@ -75,20 +76,18 @@ try{
   await page.getByRole('radio').first().check();await page.getByRole('button',{name:'정답 확인',exact:true}).click();
   assert.equal(await page.locator('#feedback').count(),0);assert.equal(await page.getByRole('button',{name:'정답 확인',exact:true}).count(),1);
  });
- await check('a missing session after successful password exchange is not called unverified email',async page=>{
-  await page.goto(base+'#account');await page.waitForFunction(()=>window.__accountTest);await page.evaluate(()=>window.__accountTest.emptySession=true);
-  await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('not-a-real-password');
-  await page.locator('.auth-form').getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByText(/로그인 세션을 유지하지 못했습니다/).waitFor();
-  assert.equal(await page.getByLabel('이메일 인증번호 · 6자리',{exact:true}).count(),0);
+ await check('missing session keeps guest study and prompts portal authentication',async page=>{
+  await page.goto(base+'#account');
+  await page.getByRole('button',{name:'기존 WEB LAB 로그인 연결'}).click();
+  await page.getByText('WEB LAB 계정에서 로그인과 이메일 인증을 마친 뒤 다시 연결해 주세요.').first().waitFor();
+  assert.equal(await page.locator('input[type=password]').count(),0);
+  assert.equal(await page.evaluate(()=>window.__accountTest.calls),0);
  });
- await check('expired automatic sign-in explains that visible guest work is not account progress',async page=>{
+ await check('legacy unbound opt-in requires one deliberate account connection',async page=>{
   await page.goto(base);await page.evaluate(()=>localStorage.setItem('internet-security-account-mode-v1','account'));await page.reload();
-  await page.locator('#account-notice').filter({hasText:'계정에 다시 로그인'}).waitFor();
-  assert.match(await page.locator('#storage-mode').innerText(),/비로그인/);
+  await page.locator('#account-notice').filter({hasText:'기존 기록은 보관했습니다'}).waitFor();
   await page.getByRole('link',{name:'계정·동기화',exact:true}).first().click();
-  await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('not-a-real-password');
-  await page.locator('.auth-form').getByRole('button',{name:'로그인',exact:true}).click();await settle(page);
+  await connectFixture(page);await settle(page);
   assert.equal(await page.locator('#account-notice').isVisible(),false);
  });
  await check('corrupt account bytes are preserved and cannot overwrite guest records',async page=>{
@@ -104,28 +103,12 @@ try{
   await page.getByRole('button',{name:'저장한 문제 ✓',exact:true}).click();await page.getByRole('button',{name:'연습 목록',exact:true}).click();
   await page.getByRole('heading',{name:'조건에 맞는 문제가 없습니다.',exact:true}).waitFor();
  });
- await check('account controls fit 320px and inputs have accessible labels',async page=>{
+ await check('account connection delegates credentials and fits 320px',async page=>{
   await page.goto(base+'#account');await page.setViewportSize({width:320,height:844});
-  await page.getByLabel('이메일',{exact:true}).waitFor();
-  await page.getByText(/타사 쿠키가 차단되면 계정 연결/).waitFor();
-  assert(await page.getByLabel('이메일',{exact:true}).isVisible());assert(await page.getByLabel('비밀번호',{exact:true}).isVisible());
+  assert.equal(await page.getByRole('link',{name:'WEB LAB 계정으로 로그인'}).getAttribute('href'),'https://hyungminyoon1.github.io/web-lab-account/#from=internet-security-study');
+  assert.equal(await page.locator('input[type=password]').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await page.screenshot({path:resolve(output,'account-signin-mobile.png'),fullPage:true});
- });
- await check('signup, wrong-code feedback, verification and recovery forms preserve their navigation',async page=>{
-  await page.goto(base+'#account');await page.getByRole('button',{name:'가입',exact:true}).click();
-  await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호 · 12–128자',{exact:true}).fill('fixture-password-123');
-  await page.getByRole('button',{name:'계정 만들기',exact:true}).click();await page.getByLabel('이메일 인증번호 · 6자리',{exact:true}).fill('000000');
-  await page.locator('.auth-form').getByRole('button',{name:'이메일 인증',exact:true}).click();await page.getByText('인증번호를 확인해 주세요.',{exact:true}).waitFor();
-  await page.getByLabel('이메일 인증번호 · 6자리',{exact:true}).fill('123456');await page.locator('.auth-form').getByRole('button',{name:'이메일 인증',exact:true}).click();await settle(page);
-  assert.equal(await page.evaluate(()=>window.__accountTest.signups),1);
-  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await page.getByRole('button',{name:'비밀번호 찾기',exact:true}).click();
-  await page.getByRole('button',{name:'인증번호 요청',exact:true}).click();await page.getByLabel('비밀번호 · 12–128자',{exact:true}).fill('new-fixture-password-123');
-  await page.getByLabel('이메일 인증번호 · 6자리',{exact:true}).fill('123456');await page.getByRole('button',{name:'새 비밀번호 설정',exact:true}).click();
-  await page.getByText('비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요.',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.__accountTest.resets),1);
-  assert.equal(await page.getByLabel('비밀번호',{exact:true}).evaluate(node=>node.value),'');
-  const stored=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!stored.includes('fixture-password-123'));assert.ok(!stored.includes('new-fixture-password-123'));
+  await page.screenshot({path:resolve(output,'account-connect-mobile.png'),fullPage:true});
  });
 }finally{await browser?.close();server.kill();await writeFile(resolve(output,'account-ui-results.json'),JSON.stringify({kind:'test-double browser UI',results},null,2),'utf8');}
 console.log(`${results.filter(r=>r.status==='PASS').length}/${results.length} account UI scenarios passed.`);

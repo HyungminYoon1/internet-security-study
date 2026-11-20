@@ -1,5 +1,9 @@
-// Same-origin notification only. Never send identities, passwords or tokens.
-// Recipients must verify the managed session; this message is not authentication.
-const channel=typeof window!=='undefined'&&typeof BroadcastChannel!=='undefined'?new BroadcastChannel('web-lab-auth-v1'):null;
-export function announceAuthChange(){channel?.postMessage('changed');}
-export function watchAuthChange(callback){if(!channel)return()=>{};const handle=e=>{if(e.data==='changed')callback();};channel.addEventListener('message',handle);return()=>channel.removeEventListener('message',handle);}
+// The notification invalidates local UI. Only the managed session establishes identity.
+export function watchAuthChange(callback){
+  if(typeof window==='undefined')return ()=>{};
+  let channel;
+  try{channel=new BroadcastChannel('web-lab-auth-v1');}
+  catch{return ()=>{};}
+  channel.addEventListener('message',event=>{if(event.data==='changed')callback();});
+  return ()=>channel.close();
+}

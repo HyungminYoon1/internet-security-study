@@ -14,6 +14,7 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
   const emit=()=>{if(!closed)onChange();};
   function rememberClock(cloud){serverTime=cloud.serverNow;clockAt=performance.now();lastSynced=Date.now();}
   function persist(next,replace=false){
+    if(closed)return false;
     box=next;const r=replace?store.replace(next):store.save(next);
     if(!r.ok){durable=false;error=storageMessages[r.reason]||storageMessages.unavailable;}
     emit();return r.ok;
@@ -23,9 +24,16 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
     if(!now?.emailVerified||now.id!==user.id){needsLogin=true;throw Object.assign(new Error('SESSION_CHANGED'),{code:'AUTH_REQUIRED'});}
     needsLogin=false;
   }
+  let retryAttempt=0, retryAt=0;
+  function noteFailure(){
+    const base=Math.min(240000,15000*2**retryAttempt);
+    retryAt=Date.now()+base+Math.floor(Math.random()*Math.min(base/3,60000));
+    retryAttempt=Math.min(retryAttempt+1,4);
+  }
+  function clearFailure(){retryAttempt=0;retryAt=0;}
   function later(delay=700){
     if(!schedule||closed||!durable||needsLogin||box?.blocked||box?.conflicts.length)return;
-    clearTimeout(timer);timer=setTimeout(()=>void session.flush(),delay);
+    clearTimeout(timer);timer=setTimeout(()=>void session.flush({automatic:true}),Math.max(delay,retryAt-Date.now()));
   }
   async function execute(pull){
     if(closed||!durable)return;
@@ -52,8 +60,9 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
         const cloud=await transport.rpc('study_pull',undefined,user.id);if(closed)return;
         rememberClock(cloud);persist(refresh(box,cloud,catalog));
       }
-    }catch(e){error=publicError(e);if(authFailure(e))needsLogin=true;else if(permanentFailure(e)&&box?.flight)persist({...box,blocked:'invalid'});}
-    finally{busy=false;emit();if(!closed&&(box?.flight||box?.pending.length)&&!box?.blocked&&!box?.conflicts.length)later(error?15000:1000);}
+      clearFailure();
+    }catch(e){error=publicError(e);noteFailure();if(authFailure(e))needsLogin=true;else if(permanentFailure(e)&&box?.flight)persist({...box,blocked:'invalid'});}
+    finally{busy=false;emit();if(!closed&&(box?.flight||box?.pending.length)&&!box?.blocked&&!box?.conflicts.length)later(1000);}
   }
   const session={
     user,deviceId,
@@ -70,9 +79,9 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
       if(!loaded.ok){durable=false;error=storageMessages[loaded.reason];emit();return;}
       box=loaded.box;busy=true;error='';emit();
       try{
-        await identity();const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
-        rememberClock(cloud);persist(box?refresh(box,cloud,catalog):newOutbox(cloud));
-      }catch(e){error=publicError(e);if(authFailure(e))needsLogin=true;}finally{busy=false;emit();}
+        await identity();if(closed)return;const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
+        rememberClock(cloud);persist(box?refresh(box,cloud,catalog):newOutbox(cloud));clearFailure();
+      }catch(e){error=publicError(e);noteFailure();if(authFailure(e))needsLogin=true;}finally{busy=false;emit();}
       if(box?.flight||box?.pending.length)later();
     },
     change(desired){
@@ -80,19 +89,23 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
       const next=queueChange(box,desired,catalog,crypto.randomUUID());
       const saved=persist(next);if(saved)later();return{ok:saved,state:this.state,message:error};
     },
-    flush({pull=false}={}){if(work)return work;clearTimeout(timer);work=execute(pull).finally(()=>{work=null;});return work;},
+    flush({pull=false,automatic=false}={}){
+      if(work)return work;
+      if(automatic&&Date.now()<retryAt){if(this.pendingCount)later();return Promise.resolve();}
+      clearTimeout(timer);work=execute(pull).finally(()=>{work=null;});return work;
+    },
     async importState(state){this.change(mergeImport(this.state,state,catalog));await this.flush();},
     async resolve(choice){if(!box)return;persist(resolveConflicts(box,choice,catalog,crypto.randomUUID()));await this.flush();},
     async recover(){
       if(closed||busy)return;busy=true;emit();
-      try{await identity();const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
+      try{await identity();if(closed)return;const cloud=validateCloud(await transport.rpc('study_pull',undefined,user.id),catalog,user.id);if(closed)return;
         durable=true;error='';needsLogin=false;rememberClock(cloud);persist(newOutbox(cloud),true);
       }catch(e){error=publicError(e);}finally{busy=false;emit();}
     },
     async exam(action,payload={}){
       const generation=box?.base.examWriter?.generation,examId=box?.base.state.activeExam?.id;
       await this.flush();
-      if(!box||this.pendingCount||busy||!durable||needsLogin)throw new Error('대기 기록을 먼저 동기화해 주세요.');
+      if(closed||!box||this.pendingCount||busy||!durable||needsLogin)throw new Error('대기 기록을 먼저 동기화해 주세요.');
       if(action!=='start'&&(generation!==box.base.examWriter?.generation||examId!==box.base.state.activeExam?.id))throw new Error('모의고사 기록이 바뀌었습니다. 최신 답안을 확인한 뒤 다시 시도해 주세요.');
       if(['save','finish'].includes(action)&&box.base.examWriter?.deviceId!==deviceId)throw new Error('이 기기에서 이어 풀기를 먼저 선택해 주세요.');
       const request={epoch:box.base.epoch,operationId:crypto.randomUUID(),deviceId,action,...payload};
@@ -102,7 +115,7 @@ export function createCloudSession({storage,catalog,user,transport,deviceId,onCh
     },
     async reset(){
       await this.flush({pull:true});
-      if(!box||this.pendingCount||busy||!durable||needsLogin)throw new Error('대기 기록을 먼저 동기화해 주세요.');
+      if(closed||!box||this.pendingCount||busy||!durable||needsLogin)throw new Error('대기 기록을 먼저 동기화해 주세요.');
       const request={epoch:box.base.epoch,revision:box.base.revision,operationId:crypto.randomUUID()};
       if(!persist(prepareRpc(box,'reset',request,catalog)))return false;
       await this.flush();return !box.flight&&!box.blocked;

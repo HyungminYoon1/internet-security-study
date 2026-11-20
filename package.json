@@ -22,5 +22,9 @@
   },
   "dependencies": {
     "@neondatabase/neon-js": "0.8.0-beta"
+  },
+  "overrides": {
+    "better-auth": "1.7.26",
+    "zod@4": "4.6.7"
   }
 }

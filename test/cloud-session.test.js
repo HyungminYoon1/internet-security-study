@@ -56,3 +56,13 @@ test('intervening local write is not overwritten and no non-durable mutation is 
   h.storage.setItem(key,'other-tab');h.session.change({...h.session.state,read:[q.objectiveId]});await h.session.flush();
   assert.equal(h.storage.getItem(key),'other-tab');assert.equal(h.calls(),0);assert.ok(h.session.error);h.session.stop();
 });
+test('automatic retries wait longer after successive outages and preserve the queued operation',async t=>{
+  let now=Date.UTC(2026,10,20);t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0.5);
+  const h=harness();await h.session.start();h.setFail(true);
+  h.session.change({...h.session.state,read:[q.objectiveId]});await h.session.flush();
+  now+=16000;await h.session.flush({automatic:true});assert.equal(h.calls(),1);
+  now+=1502;await h.session.flush({automatic:true});assert.equal(h.calls(),2);
+  now+=30000;await h.session.flush({automatic:true});assert.equal(h.calls(),2);
+  h.setFail(false);await h.session.flush();assert.equal(h.session.pendingCount,0);assert.equal(h.cloud().revision,1);
+  h.session.stop();
+});

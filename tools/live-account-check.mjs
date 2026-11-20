@@ -7,8 +7,8 @@ import {chromium,firefox,webkit,devices} from 'playwright';
 import {database,diagnostic} from './db-client.mjs';
 import {AUTH_URL,DATA_URL} from '../dist/src/cloud/neon.js';
 
-const base=process.env.STUDY_LIVE_BASE||'http://localhost:52731/';
-assert(['http://localhost:52731/','https://hyungminyoon1.github.io/internet-security-study/'].includes(base));
+const base=process.env.STUDY_LIVE_BASE||'https://hyungminyoon1.github.io/internet-security-study/';
+assert(base==='https://hyungminyoon1.github.io/internet-security-study/' || (base==='http://localhost:52731/' && process.env.STUDY_LIVE_MODE==='probe'));
 const origin=new URL(base).origin,run=randomBytes(8).toString('hex'),created=[],secrets=[],results=[];
 const secondEngine=process.env.STUDY_LIVE_SECOND_ENGINE||'firefox';assert(['firefox','webkit','chromium'].includes(secondEngine));
 let db,browser,browser2,phase='API';
@@ -62,13 +62,16 @@ async function signInPage(page,f){
     authResponses.push({endpoint:response.url().split('?')[0].endsWith('/get-session')?'session':'sign-in',status:response.status(),hasUser:!!data?.user});
   };
   page.on('response',observe);
-  await page.goto(base+'#account');await page.getByLabel('이메일',{exact:true}).fill(f.email);await page.getByLabel('비밀번호',{exact:true}).fill(f.password);
-  await page.locator('.auth-form').getByRole('button',{name:'로그인',exact:true}).click();
+  await page.goto(base+'#account');
+  await page.getByRole('link',{name:'WEB LAB 계정으로 로그인',exact:true}).click();
+  await page.getByLabel('이메일',{exact:true}).fill(f.email);await page.getByLabel('비밀번호',{exact:true}).fill(f.password);
+  await page.locator('#submit').click();
+  await page.getByRole('button',{name:'기존 WEB LAB 로그인 연결',exact:true}).click({timeout:30000});
   try{await page.getByRole('button',{name:'지금 동기화',exact:true}).waitFor({timeout:30000});}
   catch(error){
     const cookies=await page.context().cookies(AUTH_URL);
     console.log('Sign-in diagnostic',{responses:authResponses,managedSessionCookiePresent:cookies.some(c=>c.name.includes('session_token'))});
-    console.log('Sign-in UI',scrub(await page.locator('#view').innerText()));throw error;
+    throw error;
   }finally{page.off('response',observe);}
   await page.getByText(/마지막 동기화 ·/).waitFor({timeout:30000});
 }

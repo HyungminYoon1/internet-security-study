@@ -16,7 +16,7 @@ import {watchAuthChange} from './cloud/auth-events.js';
 const root = document.querySelector('#view');
 let toastTimer;
 function toast(message) { const node = document.querySelector('#toast'); node.textContent = message; node.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { node.hidden = true; }, 6500); }
-function confirmAction(title, copy) {
+function openConfirmDialog(title, copy) {
   const dialog = document.querySelector('#confirm-dialog');
   if (dialog.open) return Promise.resolve(false);
   document.querySelector('#confirm-title').textContent = title;
@@ -44,22 +44,29 @@ try {
   let state = loaded.state, storageMessage = loaded.ok ? '' : loaded.message, practice = null, pendingBackup = null;
   let cloud = null, transportPromise = null, accountUser = null, examFinishBusy = false, nextExamCheck = 0;
   const accountModeKey = 'internet-security-account-mode-v1';
-  const auth = { mode:'signin', email:'', busy:false, error:'', message:'', restoreNotice:'' };
+  const auth = { mode:'guest', busy:false, error:'', message:'', restoreNotice:'' };
   let deviceId;
   const transport = () => transportPromise ||= createNeonTransport();
-  let identityCheck=false;
+  let identityCheck=false, generation=0, lastPassivePull=0;
+  async function confirmAction(title,copy){
+    const owner=generation;
+    const confirmed=await openConfirmDialog(title,copy);
+    return confirmed&&owner===generation;
+  }
+  function rememberMode(value){try{storage.setItem(accountModeKey,value);}catch{/* Guest records are independent. */}}
   function disconnectAccount(message){
+    generation++;auth.busy=false;
+    const dialog=document.querySelector('#confirm-dialog');if(dialog.open)dialog.close('cancel');
     cloud?.stop();cloud=null;accountUser=null;practice=null;pendingBackup=null;backupReadId++;
-    try{storage.setItem(accountModeKey,'guest');}catch{}
     const guest=repository.load();state=guest.state;storageMessage=guest.ok?'':guest.message;
-    auth.mode='signin';auth.error='';auth.restoreNotice=message;auth.message=message;render();
+    auth.mode='guest';auth.error='';auth.restoreNotice=message;auth.message=message;render();
   }
   async function checkIdentity(){
     if(!cloud||identityCheck||auth.busy)return;identityCheck=true;const prior=cloud;
     try{const current=await(await transport()).session();if(cloud===prior&&(!current?.emailVerified||current.id!==prior.user.id))disconnectAccount('WEB LAB 로그인 상태가 바뀌었습니다. 이전 계정의 대기 기록을 보관하고 비로그인 기록으로 돌아왔습니다.');}
     catch{/* Network failure is not evidence of logout. Each write checks identity. */}finally{identityCheck=false;}
   }
-  watchAuthChange(()=>{if(cloud&&!auth.busy)disconnectAccount('다른 학습실에서 WEB LAB 로그인 상태가 바뀌었습니다. 대기 기록은 기존 계정에 보관했습니다. 계정 화면에서 다시 연결해 주세요.');});
+  watchAuthChange(()=>{if(cloud||auth.busy)disconnectAccount('WEB LAB 로그인 상태가 바뀌었습니다. 대기 기록은 기존 계정에 보관했습니다. 계정 화면에서 다시 연결해 주세요.');});
   let backupReadId = 0;
   let filters = { search: '', week: 'all', kind: 'all', level: 'all', bookmarks: false, page: 0 };
   const caseState = {};
@@ -125,13 +132,13 @@ try {
     document.querySelector('#running-time').textContent = text;
     const counter = document.querySelector('#exam-time'); if (counter) counter.textContent = text;
     if (remaining === 0 && submit) {
-      if(cloud){if(!examFinishBusy&&!cloud.busy&&Date.now()>=nextExamCheck){examFinishBusy=true;nextExamCheck=Date.now()+15000;void cloud.flush({pull:true}).finally(()=>{examFinishBusy=false;if(!state.activeExam){render();toast('시간이 종료되어 모의고사를 마쳤습니다.');}});}}
+      if(cloud){if(!examFinishBusy&&!cloud.busy&&Date.now()>=nextExamCheck){examFinishBusy=true;nextExamCheck=Date.now()+15000;void cloud.flush({pull:true,automatic:true}).finally(()=>{examFinishBusy=false;if(!state.activeExam){render();toast('시간이 종료되어 모의고사를 마쳤습니다.');}});}}
       else {completeExam();toast('60분이 지나 답안을 제출했습니다.');}
     }
   }
   async function completeExam() {
     const exam = state.activeExam; if (!exam) return;
-    if(cloud){try{await cloud.exam('finish');if(!cloud.state?.activeExam&&cloud.state?.examHistory.some(e=>e.id===exam.id))navigate(`results/${exam.id}`);}catch(error){toast(error.message);}return;}
+    if(cloud){const source=cloud;try{await source.exam('finish');if(cloud===source&&!source.state?.activeExam&&source.state?.examHistory.some(e=>e.id===exam.id))navigate(`results/${exam.id}`);}catch(error){toast(error.message);}return;}
     const result = finishExam(exam, [...data.questionMap.values()]);
     let attempts = state.attempts;
     for (const qid of result.questionIds) {
@@ -147,14 +154,28 @@ try {
     if(cloud?.needsLogin)void checkIdentity();
     if(['#account','#exam'].includes(location.hash))render();else updateShell();
   }
-  async function activateAccount(user){
-    if(!user)throw Object.assign(new Error('SESSION_UNAVAILABLE'),{code:'SESSION_UNAVAILABLE'});
-    if(!user?.emailVerified){auth.email=user?.email||auth.email;auth.mode='verify';auth.message='이메일 인증을 완료해 주세요.';return;}
-    cloud?.stop();practice=null;pendingBackup=null;accountUser=user;auth.mode='account';auth.restoreNotice='';
-    deviceId=loadDeviceId(storage);
-    cloud=createCloudSession({storage,catalog:data,user,transport:await transport(),deviceId,onChange:cloudChanged});
-    try{storage.setItem(accountModeKey,'account');}catch{/* Session can still explain unavailable local storage. */}
-    await cloud.start();if(!cloud.state)navigate('account');render();
+  async function connectAccount(expectedId=null){
+    if(auth.busy)return;
+    const attempt=++generation;
+    auth.busy=true;auth.error='';auth.message='';render();
+    try{
+      const client=await transport(), user=await client.session();
+      if(attempt!==generation)return;
+      if(!user?.emailVerified || (expectedId && user.id!==expectedId)){
+        disconnectAccount(expectedId?'계정에 다시 로그인하거나 현재 계정의 동기화를 선택해 주세요. 현재 화면은 비로그인 기록입니다.':
+          'WEB LAB 계정에서 로그인과 이메일 인증을 마친 뒤 다시 연결해 주세요.');
+        return;
+      }
+      cloud?.stop();practice=null;pendingBackup=null;accountUser=user;auth.mode='account';auth.restoreNotice='';
+      deviceId=loadDeviceId(storage);
+      const session=createCloudSession({storage,catalog:data,user,transport:client,deviceId,
+        onChange:()=>{if(attempt===generation)cloudChanged();}});
+      cloud=session;rememberMode('account:'+user.id);
+      lastPassivePull=Date.now();
+      await session.start();
+      if(attempt===generation&&!session.state)navigate('account');
+    }catch(error){if(attempt===generation){auth.error=publicError(error);auth.restoreNotice=auth.error;}}
+    finally{if(attempt===generation){auth.busy=false;render();}}
   }
   async function saveCloudExam(patch){
     if(!cloud?.canEditExam){toast('진행 기기와 저장 상태를 확인해 주세요.');return;}
@@ -165,26 +186,8 @@ try {
     data, repository, caseState, get state() { return state; }, get practice() { return practice; }, get filters() { return filters; }, get pendingBackup() { return pendingBackup; }, get storageMessage() { return storageMessage; },
     navigate, render, toast,
     get account(){return{...auth,user:accountUser,session:cloud};},get cloud(){return cloud;},
-    authMode(mode){if(auth.busy)return;const email=document.querySelector('#auth-email')?.value;if(email)auth.email=email;auth.mode=mode;auth.error='';auth.message='';render();},
-    async authSubmit(mode,values){
-      if(auth.busy)return;
-      auth.email=values.email;auth.busy=true;auth.error='';auth.message='';render();
-      try{
-        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)||values.email.length>254)throw new TypeError('이메일 형식을 확인해 주세요.');
-        if(['signup','reset-confirm'].includes(mode)&&(values.password.length<12||values.password.length>128))throw new TypeError('비밀번호는 12–128자로 입력해 주세요.');
-        if(['verify','reset-confirm'].includes(mode)&&!/^\d{6}$/.test(values.otp))throw new TypeError('인증번호 6자리를 입력해 주세요.');
-        const client=await transport();
-        if(mode==='signin')await activateAccount(await client.signIn(values.email,values.password));
-        else if(mode==='signup'){await client.signUp(values.email,values.password);auth.mode='verify';auth.message='이메일로 받은 인증번호를 입력해 주세요.';}
-        else if(mode==='verify'){await client.verify(values.email,values.otp);const user=await client.session();if(user?.emailVerified)await activateAccount(user);else{auth.mode='signin';auth.message='이메일을 인증했습니다. 로그인해 주세요.';}}
-        else if(mode==='resend'){await client.resend(values.email);auth.message='이메일로 받은 새 인증번호를 입력해 주세요.';}
-        else if(mode==='reset'){await client.requestReset(values.email);auth.mode='reset-confirm';auth.message='가입한 이메일이라면 인증번호를 받을 수 있습니다.';}
-        else if(mode==='reset-confirm'){await client.resetPassword(values.email,values.otp,values.password);auth.mode='signin';auth.message='비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요.';}
-      }catch(error){auth.error=error instanceof TypeError&&/이메일 형식|비밀번호는|인증번호 6자리/.test(error.message)?error.message:publicError(error);}
-      finally{values.password='';values.otp='';auth.busy=false;render();}
-    },
     async syncAccount(){await cloud?.flush({pull:true});render();},
-    async useExistingAccount(){if(auth.busy)return;auth.busy=true;auth.error='';render();try{await activateAccount(await(await transport()).session());}catch(error){auth.error=publicError(error);}finally{auth.busy=false;render();}},
+    useExistingAccount:()=>connectAccount(),
     async resolveAccount(choice){try{await cloud?.resolve(choice);}catch(error){toast(error.message);}render();},
     exportPending(){const raw=cloud?.pendingBackup();if(raw)download(raw,'internet-security-account-pending.json');},
     async recoverAccount(){
@@ -196,11 +199,9 @@ try {
       if(!await confirmAction('이 브라우저 기록을 계정에 합칠까요?',`읽기 ${guest.state.read.length}개, 풀이 ${guest.state.attempts.length}건, 모의고사 ${guest.state.examHistory.length}회를 합칩니다. 계정 설정과 진행 중인 모의고사는 유지하며, 이 브라우저의 진행 중인 모의고사는 가져오지 않습니다. 원본은 그대로 남습니다.`))return;
       try{await cloud.importState(guest.state);render();}catch(error){toast(error.message);}
     },
-    async signOut(){
-      if(cloud?.pendingCount&&!await confirmAction('대기 기록을 남기고 로그아웃할까요?','미전송 기록은 이 기기에 계정별로 보관합니다. 다음에 같은 계정으로 로그인해야 전송됩니다. 다른 기기에서는 아직 볼 수 없습니다.'))return;
-      try{await(await transport()).signOut();cloud?.stop();cloud=null;accountUser=null;try{storage.setItem(accountModeKey,'guest');}catch{}
-        const guest=repository.load();state=guest.state;storageMessage=guest.ok?'':guest.message;practice=null;pendingBackup=null;auth.mode='signin';auth.error='';auth.restoreNotice='';auth.message='로그아웃했습니다. 비로그인 기록으로 돌아왔습니다.';render();
-      }catch(error){toast(publicError(error));}
+    async useGuest(){
+      if(cloud?.pendingCount&&!await confirmAction('비로그인 학습으로 전환할까요?','미전송 기록은 이 기기에 계정별로 보관합니다.'))return;
+      rememberMode('guest');disconnectAccount('이 앱에서 비로그인 학습으로 전환했습니다.');
     },
     async takeoverExam(){if(cloud&&await confirmAction('이 기기에서 이어 풀까요?','다른 기기에서는 답안을 수정할 수 없게 됩니다. 이미 저장한 답안과 남은 시간은 그대로 이어집니다.')){try{await cloud.exam('takeover');render();}catch(error){toast(error.message);}}},
     saveSettings(patch) { commit({ ...state, settings: { ...state.settings, ...patch } }); render(); },
@@ -279,18 +280,29 @@ try {
   document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); document.querySelector('#main').focus(); });
   window.addEventListener('hashchange', () => { render(true); tick(); });
   window.addEventListener('storage', event => { if(cloud&&(event.key===cloud.key||event.key===null))cloud.storageChanged();if (!cloud&&(event.key === STORAGE_KEY || event.key === null)) { storageMessage = '다른 탭에서 저장소가 바뀌었습니다. 현재 기록을 백업한 뒤 새로고침해 주세요.'; updateShell(); } });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) {tick();void checkIdentity();void cloud?.flush({pull:true});} });
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden)return;
+    tick();void checkIdentity();
+    if(cloud&&!cloud.blocked&&!cloud.needsLogin&&Date.now()-lastPassivePull>=30000){
+      lastPassivePull=Date.now();void cloud.flush({pull:true,automatic:true});
+    }
+  });
+  window.addEventListener('pagehide',event=>{if(event.persisted&&(cloud||auth.busy))disconnectAccount('계정 상태를 다시 확인해 주세요.');});
+  window.addEventListener('pageshow',event=>{if(event.persisted)restoreSelection();});
   window.addEventListener('focus',()=>void checkIdentity());
-  window.addEventListener('online',()=>void cloud?.flush({pull:true}));
+  window.addEventListener('online',()=>void cloud?.flush({pull:true,automatic:true}));
   setInterval(tick, 1000);
   render(); tick();
-  try{if(storage.getItem(accountModeKey)==='account'){
-    auth.busy=true;auth.restoreNotice='계정 연결을 확인하고 있습니다. 현재 화면은 이 브라우저의 비로그인 기록입니다.';updateShell();
-    void transport().then(client=>client.session()).then(user=>{
-      if(user)return activateAccount(user);
-      auth.restoreNotice='계정에 다시 로그인해 주세요. 현재 화면은 이 브라우저의 비로그인 기록이며 계정 진도가 아닙니다.';
-    }).catch(error=>{auth.error=publicError(error);auth.restoreNotice='계정 기록을 불러오지 못했습니다. 현재 화면은 비로그인 기록입니다. 계정 화면에서 다시 연결해 주세요.';}).finally(()=>{auth.busy=false;if(location.hash==='#account')render();else updateShell();});
-  }}catch{/* Guest learning remains available when browser storage is disabled. */}
+  function restoreSelection(){try{
+    const selected=storage.getItem(accountModeKey);
+    if(selected==='account'){
+      auth.restoreNotice='기존 기록은 보관했습니다. 사용할 계정을 확인하려면 기존 WEB LAB 로그인 연결을 선택해 주세요.';
+      auth.message=auth.restoreNotice;render();
+    }else if(/^account:[0-9a-f-]{36}$/i.test(selected||'')){
+      void connectAccount(selected.slice(8));
+    }
+  }catch{/* Guest learning remains available when browser storage is disabled. */}}
+  restoreSelection();
 } catch (error) {
   root.replaceChildren(el('section', { class: 'empty' }, el('h1', { tabindex: '-1' }, '학습 자료를 불러오지 못했습니다.'), el('p', {}, '연결 상태를 확인한 뒤 다시 시도해 주세요. 저장된 기록은 변경하지 않았습니다.'), el('p', { class: 'notice error' }, error.message), btn('다시 불러오기', () => location.reload())));
 }

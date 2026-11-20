@@ -4,6 +4,9 @@
 
 Independent Korean learning-support application, published at /internet-security-study/ on GitHub Pages. The approved scope is the supplied Internet Security weeks 1–7 (midterm) and 9–14 (final). Teach concepts progressively before exercises, review, incident cases and 60-minute mock exams. Actual question count/type and grading are unconfirmed; 30 single-choice questions is a labelled practice preset, not an official exam prediction. The 2026-10-17 user-approved extension adds optional account synchronization using Neon only; GitHub Pages remains the frontend host. The 2026-10-22 approved extension reuses this same managed Auth realm as WEB LAB accounts for Internet Security and Engineer Practice. Account IDs, passwords and existing study records stay unchanged. Each app owns separate private tables, local keys and reset behavior; repositories and deployments remain independent. Vercel and the shared ranking backend remain out of scope.
 
+
+The independent WEB LAB account site owns credential and email-code forms and browser sign-out. This app links there with a registered app ID; its #account screen owns explicit sync, import, backup and reset. A remembered choice applies only to its verified user UUID. Existing guest and per-user queues keep their original bytes. Authentication-change messages carry only a fixed invalidation string. Transient sync failures use exponential backoff with jitter up to five minutes.
+
 ## Layers
 
 - dist/content/week-NN.json: original Korean learning objectives, explanations, worked examples, checks, reviewed multiple-choice questions, page-level coverage and correction evidence. No original handout PDFs/images are published.

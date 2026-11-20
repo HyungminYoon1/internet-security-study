@@ -50,7 +50,7 @@ Envelope는 `userId, epoch, revision, serverNow, state, versions, examWriter`를
 - 마이그레이션은 001부터 순서대로 적용하며 체크섬이 일치하는 기존 파일은 재실행하지 않는다. 이미 적용한 파일을 수정하지 말고 새 파일을 추가한다.
 - DB 접속 도구는 이 프로젝트의 정확한 host만 허용하고 TLS 인증서를 검증한다. `STUDY_DATABASE_URL`은 해당 프로세스에만 전달하며 값은 출력하지 않는다.
 - `tools/live-account-check.mjs`는 실제 Neon에 격리된 테스트 계정을 만들고 직접 정리하므로 일반 CI에서 실행하지 않는다. 사용자 승인 범위 안의 운영 검증 때만 실행한다. 실제 메일함 수신과 관리형 OTP 검증은 구분한다.
-- 로컬 프론트엔드의 인증 테스트에는 Neon의 localhost 허용이 필요하다. 검증 후 해제하고 공개 origin만 남긴다. DB Free를 유료로 전환하는 자동화는 없다.
+- 로컬 통합 브라우저 검사는 고정된 Pages 주소의 로컬 빌드와 모의 Auth·Data API 응답을 사용한다. 운영 허용 출처를 바꾸지 않는다. DB Free를 유료로 전환하는 자동화는 없다.
 
 공식 구조 참고: [Neon Auth](https://neon.com/docs/auth/overview), [인증 흐름](https://neon.com/docs/auth/authentication-flow), [Data API 접근 제어](https://neon.com/docs/data-api/access-control).
 
@@ -61,3 +61,7 @@ Envelope는 `userId, epoch, revision, serverNow, state, versions, examWriter`를
 새 클라이언트는 web_lab_study_pull/sync/exam/reset을 호출한다. 원래 인자에 p_user_id를 추가하며, invoker helper가 반환한 실제 JWT 사용자와 일치해야 기존 private 구현으로 진입한다. 이 ID는 인증 근거가 아니라 전송 대상 확인 조건이다. 앞의 study_* API는 이전 버전 호환을 위해 그대로 남는다. 인증·동기화 SDK 버전과 공개 endpoint도 유지한다.
 
 공통 BroadcastChannel 메시지는 changed 문자열뿐이며 새 사용자나 토큰을 전달하지 않는다. 알림 또는 focus/session 검사에서 계정이 바뀌면 이전 세션을 닫고 대기본을 보관한다. 각 쓰기도 세션과 서버 ID를 검증하므로 알림 지원만으로 보안을 보장하지 않는다. 통합 운영 검사는 engineer-practice/tools/live-account-check.mjs에서 실제 Auth/Data API와 두 앱을 함께 확인한다. 후보 검증은 기존 Pages origin에 로컬 dist를 브라우저에서만 제공하며 localhost 허용을 추가하지 않는다.
+
+## 독립 계정 센터 (2026-11-20)
+
+이메일·비밀번호·인증번호, 복구 및 공통 로그아웃은 /web-lab-account/에서 처리한다. 이 앱의 #account에는 연결·가져오기·백업·초기화가 남는다. 저장된 선택은 마지막으로 직접 연결한 UUID와 일치할 때만 복원한다. 구버전의 사용자 구분 없는 account 값은 한 번 다시 연결하도록 안내한다. 비로그인 기록·계정 대기본·DB 행에는 변환을 적용하지 않는다. 자동 동기화가 실패하면 다음 시도를 점차 늦추고 최대 5분 안에서 기기별로 분산한다.

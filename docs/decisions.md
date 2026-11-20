@@ -1,5 +1,11 @@
 # Decision log
 
+## D14 — 공통 인증과 인터넷보안 기록 연결 분리 (2026-11-20)
+
+사용자가 기존 계정을 모든 WEB LAB 앱의 진입점으로 분리하도록 승인했다. 앱마다 인증 양식을 유지하는 방식, 전체 진도를 중계하는 서버, 독립적인 인증 화면을 검토했다. 자격증명 입력을 같은 출처의 /web-lab-account/로 옮긴다. 이 앱은 기존 인증 세션과 자기 학습 RPC만 사용한다. UUID와 일치할 때만 선택을 복원하여 공용 기기의 계정 전환을 구분한다. 계정 변경 시 진행 중인 UI·저장 작업을 해제한다. 대기열은 원래 UUID로 보관한다. 전송 실패 시 자동 요청을 분산한다. 변경 위치는 dist/src/cloud/, 앱의 계정 화면, docs/account-sync.md와 브라우저 테스트다.
+
+계정과 진도 마이그레이션 없이 이전 #account 링크와 비로그인 기록을 유지한다. 배포 검토 순서는 계정 센터, 두 학습 앱, 갤러리다. 계정 센터의 공개 구조 문서에서 인증과 학습 기록의 처리 범위를 확인할 수 있다.
+
 ## D12 — Technical evidence in lessons, handout comparison in an appendix (2026-10-22)
 
 - Context: the user explicitly requested that researched, current technical evidence determine the app content and that repeated criticism of handouts move to a separate optional appendix. This supersedes D05’s placement in lessons and feedback, not its evidence preservation.
