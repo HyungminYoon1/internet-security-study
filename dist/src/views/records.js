@@ -6,7 +6,7 @@ export function scopeView(api) {
   const { data } = api;
   return fragment(pageHead('학습 범위와 출처', '공식 표준·기술 문서에 근거해 원리와 적용 조건을 학습합니다.', null, 'SCOPE & REFERENCES'),
     el('div', { class: 'scope-stats' }, el('span', {}, el('strong', {}, data.weeks.length), '개 주차'), el('span', {}, el('strong', {}, data.objectives.length), '개 개념'), el('span', {}, el('strong', {}, data.questions.length), '개 문항')),
-    el('p', {}, '중간 1–7주차 · 기말 9–14주차. 개념 설명과 문제의 판단 기준은 확인한 기술 근거를 따릅니다. 과거 기술은 해당 버전의 구조를 배우는 사례로 구분하며 현재 운영 권고와 혼동하지 않습니다.'),
+    el('p', {}, '강의계획서에서 8주차는 중간시험, 15주차는 기말시험입니다. 앱의 중간 학습은 1~7주차, 기말 학습은 9~14주차입니다. 개념 설명과 문제는 확인한 기술 근거를 따릅니다. 과거 기술은 해당 버전의 구조를 배우는 사례로 구분하며 현재 운영 권고와 혼동하지 않습니다.'),
     el('div', { class: 'stack' }, data.weeks.map(w => el('details', { class: 'audit-week' },
       el('summary', {}, `${w.number}주차 · ${w.title}`, el('small', {}, `${w.objectives.length}개 개념 · ${w.questions.length}문항`)),
       el('div', { class: 'audit-detail' }, el('p', {}, w.overview),

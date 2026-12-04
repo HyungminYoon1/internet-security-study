@@ -739,7 +739,7 @@
       "family": "w10-probe-vs-beacon",
       "kind": "evidence",
       "difficulty": 2,
-      "prompt": "가상 로그: 단말 송신 Probe Request, AP 수신 응답 Probe Response. 해당 탐색은?",
+      "prompt": "인프라스트럭처 무선망에서 단말이 Probe Request를 보내자 AP가 Probe Response로 응답했다. 단말이 사용한 탐색 방식은?",
       "options": [
         {
           "id": "a",
@@ -763,7 +763,7 @@
         }
       ],
       "answerId": "a",
-      "explanation": "프레임 교환의 역할로 탐색 방식을 구분한다.",
+      "explanation": "단말이 먼저 요청했으므로 능동 탐색이다. AP가 주기적으로 보내는 Beacon을 단말이 듣기만 했다면 수동 탐색이다.",
       "sourcePages": [
         11,
         12
@@ -2032,6 +2032,10 @@
       "url": "https://wiki.wireshark.org/CaptureSetup/WLAN"
     },
     {
+      "title": "Cisco Catalyst 무선망 설계 문서 · 비콘과 능동·수동 탐색",
+      "url": "https://www.cisco.com/c/en/us/td/docs/wireless/access_point/technical-reference/cat9136-series-ap-deployment-guide.html"
+    },
+    {
       "title": "NIST SP 800-97: WEP 구조의 역사적 분석, 철회된 문서",
       "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-97.pdf"
     },
@@ -2131,5 +2135,72 @@
       ],
       "supersededBy": "w10-q020-r2"
     }
-  ]
+  ],
+  "finalReview": {
+    "title": "무선 LAN",
+    "items": [
+      {
+        "objectiveId": "w10-topology",
+        "pages": [
+          2,
+          3
+        ],
+        "prompt": "두 단말이 AP 없이 직접 통신하는 방식과, 여러 단말이 AP를 거쳐 통신하는 방식을 각각 무엇이라 하는가?",
+        "answer": "앞은 애드혹(Ad Hoc), 뒤는 인프라스트럭처(Infrastructure) 방식이다. AP에 연결된 뒤에도 상위 회선이 끊겨 있으면 무선 LAN 내부 통신만 가능할 수 있다."
+      },
+      {
+        "objectiveId": "w10-discovery",
+        "pages": [
+          11,
+          12
+        ],
+        "prompt": "인프라스트럭처 무선망에서 단말이 탐색 요청을 보내지 않고 AP의 주기적인 비콘만 듣는 것은 수동 탐색이다.",
+        "verdict": true,
+        "answer": "단말 입장에서 이미 방송되는 Beacon을 받는 방식이다. 능동 탐색에서는 단말이 Probe Request를 보내고 AP가 Probe Response로 답한다. 어느 쪽도 발견만으로 가입이 끝나지는 않는다."
+      },
+      {
+        "objectiveId": "w10-wep",
+        "pages": [
+          23,
+          24,
+          27
+        ],
+        "prompt": "예전 WEP 장비에 표시된 64비트 중 24비트가 공개 IV라면 비밀키는 몇 비트인가? 키를 바꾸지 않을 때 짧은 IV가 왜 문제인가?",
+        "answer": "비밀키는 40비트다. 공개 IV는 같은 비밀키로 프레임마다 다른 키스트림을 만들기 위한 입력이다. IV가 반복되면 같은 키스트림이 재사용될 수 있다. 길이 표시만으로 WEP의 안전성을 판단할 수 없다."
+      },
+      {
+        "objectiveId": "w10-mac-filter",
+        "pages": [
+          19,
+          20
+        ],
+        "prompt": "단말 주소가 MAC 허용 목록에 있으면 그 단말을 쓰는 사람의 신원까지 확인한 셈이다.",
+        "verdict": false,
+        "answer": "MAC 주소는 무선 인터페이스의 식별자이고 비밀 자격증명이 아니다. 주소 일치만으로 장치 소유나 현재 사용자를 입증할 수 없다."
+      },
+      {
+        "objectiveId": "w10-threats",
+        "pages": [
+          8,
+          9
+        ],
+        "prompt": "회사와 이름이 같은 무선망을 발견했다. SSID만 보고 정식 AP라고 판단할 수 없는 이유와 관리자가 확인할 근거를 한 가지씩 말해 보세요.",
+        "answer": "서로 다른 AP가 같은 SSID를 알릴 수 있다. 관리자는 승인된 장비 목록과 해당 무선 장비의 관리·연결 기록을 대조한다. 같은 이름이나 낯선 주소 하나만으로 정상 또는 악성을 확정하기 어렵다."
+      }
+    ],
+    "topics": [
+      {
+        "objectiveId": "w10-radio",
+        "summary": "한 채널에서 수신한 기록은 그 시점·주파수·위치에서 보인 범위다. 지향성 안테나는 특정 방향에 감도를 집중하며 다른 모든 방향의 기록까지 보장하지 않는다."
+      },
+      {
+        "objectiveId": "w10-wep",
+        "summary": "역사적 WEP에서 IV는 공개되고 데이터와 ICV는 함께 암호화된다. CRC-32 기반 ICV는 전송 오류 검출에는 쓰이지만 비밀키 기반의 메시지 인증을 제공하지 않는다."
+      },
+      {
+        "objectiveId": "w10-keys-wpa",
+        "summary": "WPA2-Personal과 WPA3-Personal은 가입 시 비밀번호를 사용하는 방식이 다르다. WPA3의 SAE는 수동으로 관찰한 교환만으로 비밀번호 후보를 오프라인에서 검사하기 어렵게 설계됐다."
+      }
+    ]
+  }
 }

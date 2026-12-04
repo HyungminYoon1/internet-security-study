@@ -15,7 +15,7 @@ const stub=`
 import {emptyCloud,applyChanges} from '../domain/sync.js';
 import {buildCatalog,WEEK_NUMBERS} from '../domain/content.js';
 const catalog=buildCatalog(await Promise.all(WEEK_NUMBERS.map(n=>fetch(new URL('../../content/week-'+String(n).padStart(2,'0')+'.json',import.meta.url)).then(r=>r.json()))));
-const fixture=window.__accountTest={user:null,cloud:emptyCloud('${userId}','${epoch}'),failPull:false,failSync:false,calls:0};
+const fixture=window.__accountTest={user:window.__returningReviewUser??null,cloud:emptyCloud('${userId}','${epoch}'),failPull:false,failSync:false,calls:0};
 fixture.cloud.serverNow=Date.now();
 ${authErrors}
 export async function createNeonTransport(){return{
@@ -61,6 +61,21 @@ try{
   await page.getByRole('button',{name:'비로그인 학습으로 전환',exact:true}).click();await page.getByRole('link',{name:'WEB LAB 계정으로 로그인'}).waitFor();
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),guestKey),raw);
   const persisted=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!persisted.includes('not-a-real-password'));assert.ok(!persisted.includes('fixture@example.invalid'));
+ });
+ await check('opening a final review link uses the returning account without editing the guest record',async page=>{
+  const guest=initialState();guest.read=[objective];const raw=JSON.stringify(guest);
+  await page.addInitScript(({key,raw,id})=>{
+    window.__returningReviewUser={id,emailVerified:true};
+    localStorage.setItem(key,raw);
+    localStorage.setItem('internet-security-account-mode-v1','account:'+id);
+  },{key:guestKey,raw,id:userId});
+  await page.goto(base+'#final-review/w13');
+  await page.getByRole('heading',{name:'13주차 · 통합보안관제',exact:true}).waitFor();
+  await page.waitForFunction(()=>window.__accountTest.calls>0&&document.querySelector('#storage-mode').textContent.includes('계정 기록'));
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),guestKey),raw,'guest record changed while restoring the account');
+  await page.waitForFunction(()=>document.querySelector('[data-exam="final"]').getAttribute('aria-pressed')==='true');
+  await page.locator('[data-route="learn"]').click();
+  await page.getByRole('link',{name:'기말 핵심 복습 · O/X와 주관식'}).waitFor();
  });
  await check('initial connection failure offers a working manual retry',async page=>{
   await page.goto(base+'#account');await page.waitForFunction(()=>window.__accountTest);await page.evaluate(()=>window.__accountTest.failPull=true);

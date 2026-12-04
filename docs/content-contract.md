@@ -16,6 +16,8 @@ Every correction in the optional appendix is displayed with the handout explanat
 
 Pure domain policy in `corrections.js` labels verified technical corrections and excluded/unsubstantiated claims as requiring instructor confirmation of the actual exam. Contextualized records are conditional on the question's stated version/conditions; missing or conflicting conditions require confirmation. All actual exam answer keys remain unconfirmed. `excluded` means excluded from this app's scoring only, never promised to be excluded from the real examination. The appendix must show these distinctions together and support source/verification text search. Lessons, practice feedback and mock-exam results show the explanation and concept links without embedded comparisons. #scope and each lesson retain access to primary references. Historical exam results continue to use their original question definitions.
 
+Final weeks also include `finalReview` with a short week title, source-linked topic summaries and original self-checks authored in `tools/authoring/final-review.json`. Each prompt links to one objective and its source pages. A boolean `verdict` marks an O/X item. Written items provide an example answer. These self-checks do not enter the graded question bank, mock exams, or saved attempts.
+
 Each dist/content/week-NN.json is a JSON object:
 
 ```json

@@ -33,6 +33,25 @@ export function validateWeek(w) {
     many(o.commonMistakes, o.id); o.commonMistakes.forEach(s => text(s, o.id, 10)); text(o.check?.prompt, o.id, 10); text(o.check?.answer, o.id, 15);
     many(o.prerequisites, o.id, 0); many(o.correctionIds, o.id, 0); o.correctionIds.forEach(c => assert(correctionIds.has(c), `${o.id}: 정정 연결 오류`));
   }
+  if (w.exam === 'final') {
+    text(w.finalReview?.title, '기말 핵심 복습');
+    many(w.finalReview.topics, '기말 핵심 정리');
+    unique(w.finalReview.topics.map(topic => topic.objectiveId), '기말 핵심 정리');
+    for (const topic of w.finalReview.topics) {
+      assert(objectives.has(topic.objectiveId), '핵심 정리의 연결 개념 오류');
+      text(topic.summary, topic.objectiveId, 15);
+    }
+    many(w.finalReview.items, '기말 자가점검');
+    unique(w.finalReview.items.map(item => item.prompt), '기말 자가점검');
+    for (const item of w.finalReview.items) {
+      const objective = w.objectives.find(o => o.id === item.objectiveId);
+      assert(objective, '자가점검의 연결 개념 오류');
+      pages(item.pages, item.objectiveId);
+      assert(item.pages.every(p => objective.pages.includes(p)), '자가점검의 개념 출처 오류');
+      text(item.prompt, item.objectiveId, 10); text(item.answer, item.objectiveId, 15);
+      assert(item.verdict === undefined || typeof item.verdict === 'boolean', 'O/X 정답 오류');
+    }
+  }
   for (const q of allQuestions) {
     id(q.id, w.id); id(q.family, q.id); assert(objectives.has(q.objectiveId), `${q.id}: 개념 연결 오류`);
     assert(['concept', 'contrast', 'application', 'evidence'].includes(q.kind) && [1, 2, 3].includes(q.difficulty), `${q.id}: 유형/난이도 오류`);

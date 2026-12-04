@@ -4,6 +4,7 @@ import { makeBackup, parseBackup, validateState, MAX_BYTES } from './domain/back
 import { createRepository, STORAGE_KEY } from './storage.js';
 import { el, btn, prettyTime } from './views/ui.js';
 import { homeView, curriculumView, lessonView, reviewView } from './views/learn.js';
+import { finalReviewView } from './views/final-review.js';
 import { practiceView, examView, resultView } from './views/practice.js';
 import { scopeView, appendixView, recordsView } from './views/records.js';
 import { casesView, caseView } from './views/cases.js';
@@ -102,12 +103,13 @@ try {
   function render(focus = false, focusId = null) {
     const previous = document.activeElement?.id, selection = document.activeElement?.selectionStart;
     const raw = location.hash.slice(1).slice(0, 250), [route = 'home', param] = (raw || 'home').split('/');
-    const active = ['lesson'].includes(route) ? 'learn' : route === 'case' ? 'cases' : route === 'results' ? 'exam' : route;
+    const active = ['lesson', 'final-review'].includes(route) ? 'learn' : route === 'case' ? 'cases' : route === 'results' ? 'exam' : route;
     document.querySelectorAll('[data-route]').forEach(a => a.setAttribute('aria-current', a.dataset.route === active ? 'page' : 'false'));
     let view;
     if (route === 'home') view = homeView(api);
     else if (route === 'learn') view = curriculumView(api, param);
     else if (route === 'lesson') view = lessonView(api, param);
+    else if (route === 'final-review') view = finalReviewView(api, param);
     else if (route === 'practice') view = practiceView(api);
     else if (route === 'review') view = reviewView(api);
     else if (route === 'exam') view = examView(api);
@@ -274,11 +276,22 @@ try {
       backupReadId++; state = result.state; storageMessage = ''; practice = null; pendingBackup = null; render(true); toast('이 앱의 기록을 초기화했습니다.');
     }
   };
+  function selectScope(exam) {
+    if (exam !== state.settings.exam) commit({ ...state, settings: { ...state.settings, exam } });
+    filters = { ...filters, week: 'all', page: 0 }; practice = null;
+  }
+  function enterRoute(focus = false) {
+    const [route, weekId] = location.hash.slice(1).split('/');
+    const finalReview = route === 'final-review' && (!weekId || data.weeks.some(w => w.exam === 'final' && w.id === weekId));
+    const recordReady = !auth.busy && (!cloud || (cloud.state && !cloud.blocked));
+    if (finalReview && recordReady && state.settings.exam !== 'final') selectScope('final');
+    render(focus); tick();
+  }
   document.querySelectorAll('[data-exam]').forEach(button => button.addEventListener('click', () => {
-    commit({ ...state, settings: { ...state.settings, exam: button.dataset.exam } }); filters = { ...filters, week: 'all', page: 0 }; practice = null; navigate('home');
+    selectScope(button.dataset.exam); navigate('home');
   }));
   document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); document.querySelector('#main').focus(); });
-  window.addEventListener('hashchange', () => { render(true); tick(); });
+  window.addEventListener('hashchange', () => enterRoute(true));
   window.addEventListener('storage', event => { if(cloud&&(event.key===cloud.key||event.key===null))cloud.storageChanged();if (!cloud&&(event.key === STORAGE_KEY || event.key === null)) { storageMessage = '다른 탭에서 저장소가 바뀌었습니다. 현재 기록을 백업한 뒤 새로고침해 주세요.'; updateShell(); } });
   document.addEventListener('visibilitychange', () => {
     if(document.hidden)return;
@@ -292,16 +305,20 @@ try {
   window.addEventListener('focus',()=>void checkIdentity());
   window.addEventListener('online',()=>void cloud?.flush({pull:true,automatic:true}));
   setInterval(tick, 1000);
-  render(); tick();
-  function restoreSelection(){try{
-    const selected=storage.getItem(accountModeKey);
-    if(selected==='account'){
-      auth.restoreNotice='기존 기록은 보관했습니다. 사용할 계정을 확인하려면 기존 WEB LAB 로그인 연결을 선택해 주세요.';
-      auth.message=auth.restoreNotice;render();
-    }else if(/^account:[0-9a-f-]{36}$/i.test(selected||'')){
-      void connectAccount(selected.slice(8));
-    }
-  }catch{/* Guest learning remains available when browser storage is disabled. */}}
+  function restoreSelection() {
+    try {
+      const selected = storage.getItem(accountModeKey);
+      if (selected === 'account') {
+        auth.restoreNotice = '기존 기록은 보관했습니다. 사용할 계정을 확인하려면 기존 WEB LAB 로그인 연결을 선택해 주세요.';
+        auth.message = auth.restoreNotice;
+      } else if (/^account:[0-9a-f-]{36}$/i.test(selected || '')) {
+        // Apply an explicit study range to the restored owner, once the account is ready.
+        void connectAccount(selected.slice(8)).then(() => enterRoute());
+        return;
+      }
+    } catch { /* Guest learning remains available when browser storage is disabled. */ }
+    enterRoute();
+  }
   restoreSelection();
 } catch (error) {
   root.replaceChildren(el('section', { class: 'empty' }, el('h1', { tabindex: '-1' }, '학습 자료를 불러오지 못했습니다.'), el('p', {}, '연결 상태를 확인한 뒤 다시 시도해 주세요. 저장된 기록은 변경하지 않았습니다.'), el('p', { class: 'notice error' }, error.message), btn('다시 불러오기', () => location.reload())));

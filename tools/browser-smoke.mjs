@@ -51,6 +51,81 @@ async function check(name, fn) {
 }
 try {
   browser = await ({ chromium, firefox }[browserName]).launch({ headless: true });
+  await check('final recall supports six weeks, self-check explanations, and scoped review after reload', async () => {
+    const { page } = await fresh();
+    const finalWeeks = data.weeks.filter(w => w.exam === 'final');
+    assert.equal(await page.getByRole('link', { name: '기말 핵심 복습', exact: true }).count(), 0);
+    await page.locator('[data-exam="final"]').click();
+    await page.getByRole('link', { name: '기말 핵심 복습', exact: true }).click();
+    const nav = page.getByRole('navigation', { name: '기말 복습 주차' });
+    const heading = page.getByRole('heading', { name: '기말 핵심 복습', exact: true });
+    await heading.waitFor();
+    assert.equal(await nav.getByRole('link').count(), finalWeeks.length);
+    for (const week of finalWeeks) {
+      await nav.getByRole('link', { name: `${week.number}주 · ${week.finalReview.title}`, exact: true }).click();
+      await page.getByRole('heading', { name: `${week.number}주차 · ${week.finalReview.title}`, exact: true }).waitFor();
+      await page.getByText('이번 주 핵심 정리', { exact: true }).click();
+      for (const topic of week.finalReview.topics) assert(await page.getByText(topic.summary, { exact: true }).isVisible());
+      for (const item of week.finalReview.items) {
+        const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: item.prompt, exact: true }) });
+        if (typeof item.verdict === 'boolean') {
+          await card.getByRole('button', { name: item.verdict ? 'X · 틀리다' : 'O · 맞다', exact: true }).click();
+          assert.match(await card.getByRole('status').innerText(), /정답은/);
+          await card.getByRole('button', { name: item.verdict ? 'O · 맞다' : 'X · 틀리다', exact: true }).click();
+          assert.match(await card.getByRole('status').innerText(), /정답입니다/);
+        } else {
+          assert.equal(await card.getByText(item.answer, { exact: true }).isVisible(), false);
+          await card.getByText('예시 답안 보기', { exact: true }).click();
+        }
+        assert(await card.getByText(item.answer, { exact: true }).isVisible());
+        assert.equal(await card.getByRole('link', { name: '개념 다시 보기' }).getAttribute('href'), `#lesson/${item.objectiveId}`);
+      }
+    }
+    assert.equal((await readState(page)).attempts.length, 0);
+    await page.getByRole('link', { name: '이 주차 개념 전체 보기' }).click();
+    await page.getByRole('link', { name: '이 주차 핵심 복습' }).click();
+    await page.getByRole('button', { name: '이 주차 객관식 10문제 풀기' }).click();
+    let missedObjective;
+    for (let position = 0; position < 10; position++) {
+      const stem = await page.locator('#question-title').innerText();
+      const question = data.questions.find(entry => entry.prompt === stem);
+      assert.equal(question.week, 14);
+      if (position === 0) missedObjective = question.objectiveId;
+      const option = question.options.find(o => position === 0 ? o.id !== question.answerId : o.id === question.answerId);
+      await page.getByRole('radio', { name: option.text, exact: true }).check();
+      if (position > 0) await page.getByRole('button', { name: '확실해요', exact: true }).click();
+      await page.getByRole('button', { name: '정답 확인', exact: true }).click();
+      await page.locator('#feedback').waitFor();
+      await page.getByRole('button', { name: position < 9 ? '다음 문제 →' : '연습 마치기 →', exact: true }).click();
+    }
+    await page.getByRole('link', { name: '복습 노트 보기 →' }).click();
+    const review = page.locator('.next-card').filter({ has: page.getByRole('heading', { name: data.objectiveMap.get(missedObjective).title, exact: true }) });
+    await review.waitFor();
+    await page.reload(); await review.waitFor();
+    const state = await readState(page);
+    assert.equal(state.attempts.length, 10); assert.equal(state.attempts.filter(a => a.correct).length, 9);
+    await review.getByRole('button', { name: '다시 연습' }).click();
+    const retried = await page.locator('#question-title').innerText();
+    assert.equal(data.questions.find(q => q.prompt === retried).objectiveId, missedObjective);
+
+    const { page: phone } = await fresh({ mobile: true });
+    await phone.setViewportSize({ width: 320, height: 780 });
+    await goto(phone, 'final-review/w13');
+    await phone.getByRole('heading', { name: '13주차 · 통합보안관제', exact: true }).waitFor();
+    assert.equal(await phone.locator('[data-exam="final"]').getAttribute('aria-pressed'), 'true');
+    const brand = await phone.locator('.brand > span').boundingBox();
+    for (const link of await phone.locator('.nav-bottom a:visible').all()) {
+      const box = await link.boundingBox();
+      assert(box.y >= brand.y + brand.height || box.x >= brand.x + brand.width, 'study navigation overlaps the app name');
+    }
+    await phone.locator('.recall-answer summary').first().focus();
+    await phone.keyboard.press('Enter');
+    assert(await phone.locator('.recall-answer[open] p').first().isVisible());
+    assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await phone.locator('[data-exam="midterm"]').click();
+    await phone.getByRole('heading', { name: '오늘의 학습', exact: true }).waitFor();
+    assert.equal((await readState(phone)).settings.exam, 'midterm');
+  });
   await check('correction comparisons show both explanations, evidence and unconfirmed exam guidance', async () => {
     const { page } = await fresh(); await goto(page, 'appendix');
     await page.locator('#correction-search').fill('수신자 공개키');

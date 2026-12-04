@@ -13,3 +13,36 @@
 .top-actions{display:flex;align-items:center;gap:18px}.account-link{font-size:12px;text-decoration:underline;text-underline-offset:4px;line-height:1.5}.account-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}.account-panel h2{overflow-wrap:anywhere;word-break:normal;margin:18px 0 8px}.auth-form{display:grid;gap:18px;margin:20px 0 24px}.auth-form h2{margin:0}.auth-form .field input{width:100%;font-size:16px}.auth-tabs{margin-top:0;gap:7px}.account-privacy p{font-size:12px}.account-privacy li{margin-bottom:10px}.conflict-list{list-style:none;padding:0}.conflict-list li{display:grid;gap:8px;padding:16px 0;border-bottom:1px solid var(--line);font-size:13px}.workspace>#account-notice{margin:16px 42px 0}.cloud-exam-notice{margin-top:0}.exam-readonly{opacity:.7;pointer-events:none}
 @media(max-width:900px){.account-layout{grid-template-columns:minmax(0,1fr)}.top-actions{gap:12px}.account-link{max-width:110px;text-align:right}.workspace>#account-notice{margin:12px 20px 0}}
 @media(max-width:650px){.topbar{height:auto;min-height:76px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.top-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.account-panel{padding:20px}.auth-tabs .button{padding:8px 11px}.account-link{font-size:11px}.account-privacy .privacy-list{padding-left:18px}}
+
+.recall-weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 28px;
+}
+.recall-weeks a[aria-current="page"], .recall-card button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.recall-intro, .recall-footnote { font-size: 14px; margin: 8px 0 20px; }
+.recall-outline { margin: 12px 0; padding: 12px 16px; background: var(--mint); border-radius: 10px; }
+.recall-outline summary { cursor: pointer; font-weight: 650; }
+.recall-outline ul { padding-inline-start: 18px; }
+.recall-outline li + li { margin-top: 12px; }
+.recall-outline p { font-size: 14px; margin-top: 3px; }
+.recall-card { min-width: 0; }
+.recall-card h3 { margin: 9px 0 14px; overflow-wrap: anywhere; }
+.recall-card .button-row { margin: 0; }
+.recall-card p { margin: 6px 0; }
+.recall-answer summary { width: fit-content; cursor: pointer; font-size: 14px; font-weight: 650; }
+.recall-answer[open] summary { margin-bottom: 10px; }
+.recall-card .link { margin-right: 12px; }
+.recall-feedback:not(:empty) { margin-top: 15px; }
+.recall-further, .recall-answer[open] small { font-size: 13px; }
+@media (max-width: 650px) {
+  .sidebar { flex-flow: row wrap; align-items: center; gap: 6px 16px; }
+  .nav-bottom { position: static; order: 1; margin: 0 0 0 auto; flex-wrap: wrap; }
+  .main-nav { order: 2; flex: 0 0 100%; min-width: 0; margin-top: 5px; }
+  .recall-weeks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recall-weeks a { text-align: center; }
+}
