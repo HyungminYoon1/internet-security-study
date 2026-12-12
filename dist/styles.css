@@ -46,3 +46,6 @@
   .recall-weeks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recall-weeks a { text-align: center; }
 }
+
+.lab-return { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: normal; color: #435d4d; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 651px) { footer .lab-return { display: none; } }

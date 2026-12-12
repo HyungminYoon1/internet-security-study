@@ -1,6 +1,6 @@
 import { el, btn, link, fragment, pageHead, pill, empty } from './ui.js';
 
-function reviewCard(item, data) {
+function reviewCard(item, data, responses) {
   const objective = data.objectiveMap.get(item.objectiveId);
   const lesson = link('개념 다시 보기', `#lesson/${objective.id}`, 'link');
   const isJudgment = typeof item.verdict === 'boolean';
@@ -9,29 +9,41 @@ function reviewCard(item, data) {
     el('h3', {}, item.prompt));
   const source = el('small', { class: 'muted' }, `${objective.week}주차 · ${item.pages.join(', ')}쪽`);
   if (!isJudgment) {
-    card.append(el('details', { class: 'recall-answer' },
-      el('summary', {}, '예시 답안 보기'), el('p', {}, item.answer), lesson, source));
+    const details = el('details', { class: 'recall-answer' },
+      el('summary', {}, '예시 답안 보기'), el('p', {}, item.answer), lesson, source);
+    details.open = responses.get(item) === true;
+    details.addEventListener('toggle', () => {
+      if (details.isConnected) responses.set(item, details.open);
+    });
+    card.append(details);
     return card;
   }
 
   const further = el('div', { class: 'recall-further', hidden: true }, lesson, source);
   const feedback = el('div', { class: 'recall-feedback', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
   const controls = el('div', { class: 'button-row', role: 'group', 'aria-label': item.prompt });
+  const choices = new Map();
+  function showAnswer(choice) {
+    for (const [value, button] of choices) button.setAttribute('aria-pressed', String(choice === value));
+    const answer = item.verdict ? 'O' : 'X';
+    const message = choice === item.verdict ? '정답입니다.' : `정답은 ${answer}입니다.`;
+    feedback.replaceChildren(el('strong', {}, message), el('p', {}, item.answer));
+    further.hidden = false;
+  }
   for (const [label, choice] of [['O · 맞다', true], ['X · 틀리다', false]]) {
     const button = btn(label, () => {
-      for (const sibling of controls.children) sibling.setAttribute('aria-pressed', String(sibling === button));
-      const answer = item.verdict ? 'O' : 'X';
-      const message = choice === item.verdict ? '정답입니다.' : `정답은 ${answer}입니다.`;
-      feedback.replaceChildren(el('strong', {}, message), el('p', {}, item.answer));
-      further.hidden = false;
+      responses.set(item, choice);
+      showAnswer(choice);
     }, 'secondary small', { 'aria-pressed': 'false' });
+    choices.set(choice, button);
     controls.append(button);
   }
+  if (responses.has(item)) showAnswer(responses.get(item));
   card.append(controls, feedback, further);
   return card;
 }
 
-export function finalReviewView(api, weekId) {
+export function finalReviewView(api, weekId, responses = new Map()) {
   const weeks = api.data.weeks.filter(week => week.exam === 'final');
   const week = weekId ? weeks.find(w => w.id === weekId) : weeks[0];
   if (!week) return empty('복습할 주차를 찾을 수 없습니다.', '9~14주차 중에서 선택해 주세요.', link('기말 핵심 복습', '#final-review', 'button'));
@@ -49,7 +61,7 @@ export function finalReviewView(api, weekId) {
           link(api.data.objectiveMap.get(topic.objectiveId).title, `#lesson/${topic.objectiveId}`, 'link'),
           el('p', {}, topic.summary))))),
       el('p', { class: 'recall-intro' }, 'O/X는 답을 고르고 이유를 확인하세요. 주관식은 먼저 자기 말로 답한 뒤 예시와 비교하세요.'),
-      el('div', { class: 'stack' }, week.finalReview.items.map(item => reviewCard(item, api.data)))),
+      el('div', { class: 'stack' }, week.finalReview.items.map(item => reviewCard(item, api.data, responses)))),
     el('div', { class: 'button-row' },
       btn('이 주차 객관식 10문제 풀기', () => api.startPractice({ exam: 'final', week: week.number, count: 10 })),
       link('이 주차 개념 전체 보기', `#learn/${week.id}`, 'button secondary')),

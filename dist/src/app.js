@@ -42,6 +42,8 @@ try {
   const data = buildCatalog(weeks);
   let storage; try { storage = window.localStorage; } catch { storage = { getItem() { throw new Error('blocked'); } }; }
   const repository = createRepository(storage, data), loaded = repository.load();
+  // Self-checks are temporary and must not cross account or backup boundaries.
+  const reviewResponses = new Map();
   let state = loaded.state, storageMessage = loaded.ok ? '' : loaded.message, practice = null, pendingBackup = null;
   let cloud = null, transportPromise = null, accountUser = null, examFinishBusy = false, nextExamCheck = 0;
   const accountModeKey = 'internet-security-account-mode-v1';
@@ -58,7 +60,7 @@ try {
   function disconnectAccount(message){
     generation++;auth.busy=false;
     const dialog=document.querySelector('#confirm-dialog');if(dialog.open)dialog.close('cancel');
-    cloud?.stop();cloud=null;accountUser=null;practice=null;pendingBackup=null;backupReadId++;
+    cloud?.stop();cloud=null;accountUser=null; reviewResponses.clear(); practice=null;pendingBackup=null;backupReadId++;
     const guest=repository.load();state=guest.state;storageMessage=guest.ok?'':guest.message;
     auth.mode='guest';auth.error='';auth.restoreNotice=message;auth.message=message;render();
   }
@@ -109,7 +111,7 @@ try {
     if (route === 'home') view = homeView(api);
     else if (route === 'learn') view = curriculumView(api, param);
     else if (route === 'lesson') view = lessonView(api, param);
-    else if (route === 'final-review') view = finalReviewView(api, param);
+    else if (route === 'final-review') view = finalReviewView(api, param, reviewResponses);
     else if (route === 'practice') view = practiceView(api);
     else if (route === 'review') view = reviewView(api);
     else if (route === 'exam') view = examView(api);
@@ -168,7 +170,7 @@ try {
           'WEB LAB 계정에서 로그인과 이메일 인증을 마친 뒤 다시 연결해 주세요.');
         return;
       }
-      cloud?.stop();practice=null;pendingBackup=null;accountUser=user;auth.mode='account';auth.restoreNotice='';
+      cloud?.stop();practice=null; reviewResponses.clear(); pendingBackup=null;accountUser=user;auth.mode='account';auth.restoreNotice='';
       deviceId=loadDeviceId(storage);
       const session=createCloudSession({storage,catalog:data,user,transport:client,deviceId,
         onChange:()=>{if(attempt===generation)cloudChanged();}});
@@ -266,14 +268,14 @@ try {
       if (!pendingBackup || !await confirmAction('백업으로 교체할까요?', '현재 이 앱의 학습 기록을 검사한 백업으로 교체합니다. 필요한 현재 기록은 먼저 내려받아 보관해 주세요.')) return;
       const result = repository.restore(pendingBackup.json);
       if (!result.ok) { toast(result.message); return; }
-      backupReadId++; state = result.state; pendingBackup = null; practice = null; storageMessage = ''; render(true); tick(); toast('백업을 복원했습니다.');
+      backupReadId++; state = result.state; reviewResponses.clear(); pendingBackup = null; practice = null; storageMessage = ''; render(true); tick(); toast('백업을 복원했습니다.');
     },
     async resetRecords() {
-      if(cloud){if(!await confirmAction('계정의 학습 기록을 초기화할까요?','이 계정의 모든 기기에 적용됩니다. 현재 기록을 백업 파일로 내려받은 뒤 초기화합니다. 다른 기기의 미전송 기록은 자동으로 합쳐지지 않습니다. 비로그인 기록은 그대로 남습니다.'))return;api.exportBackup();try{if(await cloud.reset()){practice=null;pendingBackup=null;render();toast('계정 학습 기록을 초기화했습니다.');}}catch(error){toast(error.message);}return;}
+      if(cloud){if(!await confirmAction('계정의 학습 기록을 초기화할까요?','이 계정의 모든 기기에 적용됩니다. 현재 기록을 백업 파일로 내려받은 뒤 초기화합니다. 다른 기기의 미전송 기록은 자동으로 합쳐지지 않습니다. 비로그인 기록은 그대로 남습니다.'))return;api.exportBackup();try{if(await cloud.reset()){ reviewResponses.clear(); practice=null;pendingBackup=null;render();toast('계정 학습 기록을 초기화했습니다.');}}catch(error){toast(error.message);}return;}
       if (!await confirmAction('이 앱의 기록을 초기화할까요?', '학습·풀이·모의고사 기록을 이 브라우저에서 삭제합니다. 필요한 기록은 먼저 백업하세요. 다른 앱의 기록은 건드리지 않습니다.')) return;
       const result = repository.reset();
       if (!result.ok) { toast(result.message); return; }
-      backupReadId++; state = result.state; storageMessage = ''; practice = null; pendingBackup = null; render(true); toast('이 앱의 기록을 초기화했습니다.');
+      backupReadId++; state = result.state; reviewResponses.clear(); storageMessage = ''; practice = null; pendingBackup = null; render(true); toast('이 앱의 기록을 초기화했습니다.');
     }
   };
   function selectScope(exam) {
