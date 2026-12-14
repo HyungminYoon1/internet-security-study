@@ -212,7 +212,18 @@ try {
     lessonStep(id, step) {
       commit({ ...state, settings: { ...state.settings, lastObjective: id, lessonStep: step }, read: step === 3 ? [...new Set([...state.read, id])] : state.read }); render(false, 'main');
     },
-    filter(patch) { filters = { ...filters, page: 0, ...patch }; render(); },
+    filter(patch) {
+      filters = { ...filters, page: 0, ...patch };
+      render();
+      if (Object.hasOwn(patch, 'page')) {
+        const first = root.querySelector('.question-list h3');
+        if (first) {
+          first.tabIndex = -1;
+          first.focus({ preventScroll: true });
+          first.closest('article').scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+      }
+    },
     startPractice({ questionId, objectiveId, week, exam = state.settings.exam, count = 10, daily = false, diagnostic = false } = {}) {
       try {
         const seed = uid('practice');
@@ -279,18 +290,45 @@ try {
     }
   };
   function selectScope(exam) {
-    if (exam !== state.settings.exam) commit({ ...state, settings: { ...state.settings, exam } });
-    filters = { ...filters, week: 'all', page: 0 }; practice = null;
+    if (exam === state.settings.exam) return;
+    commit({ ...state, settings: { ...state.settings, exam } });
+    if (state.settings.exam !== exam) return;
+    filters = { ...filters, week: 'all', page: 0 };
+    practice = null;
   }
-  function enterRoute(focus = false) {
+  function unfinishedPractice() {
+    return practice && practice.position < practice.questionIds.length &&
+      (practice.position > 0 || practice.selected !== null || practice.hinted ||
+       practice.confidence !== 'unsure' || practice.feedback !== null);
+  }
+  function confirmScope() {
+    return confirmAction('연습을 끝내고 범위를 바꿀까요?', '이미 채점한 기록은 남습니다. 진행 중인 연습과 아직 채점하지 않은 답은 사라집니다.');
+  }
+  async function enterRoute(focus = false) {
     const [route, weekId] = location.hash.slice(1).split('/');
     const finalReview = route === 'final-review' && (!weekId || data.weeks.some(w => w.exam === 'final' && w.id === weekId));
     const recordReady = !auth.busy && (!cloud || (cloud.state && !cloud.blocked));
-    if (finalReview && recordReady && state.settings.exam !== 'final') selectScope('final');
+    if (finalReview && recordReady && state.settings.exam !== 'final') {
+      if (unfinishedPractice()) {
+        const from = location.hash, current = practice;
+        const accepted = await confirmScope();
+        if (from !== location.hash || current !== practice) return;
+        if (!accepted) {
+          history.replaceState(null, '', '#practice');
+          render(true);
+          return;
+        }
+      }
+      selectScope('final');
+    }
     render(focus); tick();
   }
-  document.querySelectorAll('[data-exam]').forEach(button => button.addEventListener('click', () => {
-    selectScope(button.dataset.exam); navigate('home');
+  document.querySelectorAll('[data-exam]').forEach(button => button.addEventListener('click', async () => {
+    const exam = button.dataset.exam, current = practice;
+    if (exam === state.settings.exam) return;
+    if (unfinishedPractice() && (!await confirmScope() || current !== practice)) return;
+    selectScope(exam);
+    if (state.settings.exam === exam) navigate('home');
   }));
   document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); document.querySelector('#main').focus(); });
   window.addEventListener('hashchange', () => enterRoute(true));

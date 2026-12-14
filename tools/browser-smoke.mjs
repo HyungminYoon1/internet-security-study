@@ -365,6 +365,24 @@ try {
     await page.waitForFunction(({ key, id }) => { try { return JSON.parse(localStorage.getItem(key)).read.includes(id); } catch { return false; } }, { key: STORAGE_KEY, id: data.objectives[0].id });
     assert.equal(await page.locator('#storage-notice').isVisible(), false);
   });
+  await check('scope switching keeps the chosen answer until confirmed', async () => {
+    const { page } = await fresh({ mobile: true });
+    await goto(page, 'practice');
+    await page.getByRole('button', { name: '오늘의 10문제 →', exact: true }).click();
+    const selected = page.getByRole('radio').first();
+    await selected.check();
+    await page.locator('[data-exam="midterm"]').click();
+    assert.equal(await selected.isChecked(), true);
+    await page.locator('[data-exam="final"]').click();
+    await page.locator('#confirm-no').click();
+    assert.equal(await selected.isChecked(), true);
+    assert.equal(await page.locator('[data-exam="midterm"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await readState(page), null, 'cancel must not create a guest record');
+    await page.locator('[data-exam="final"]').click();
+    await page.locator('#confirm-yes').click();
+    await page.waitForURL('**/#home');
+    assert.equal((await readState(page)).settings.exam, 'final');
+  });
   await check('guided routes link prerequisites and diagnostic respects the selected exam scope', async () => {
     const { page } = await fresh(); await goto(page, 'learn');
     assert.equal(await page.locator('.concept-chain').count(), 3);
