@@ -107,6 +107,14 @@ try {
     const raw = location.hash.slice(1).slice(0, 250), [route = 'home', param] = (raw || 'home').split('/');
     const active = ['lesson', 'final-review'].includes(route) ? 'learn' : route === 'case' ? 'cases' : route === 'results' ? 'exam' : route;
     document.querySelectorAll('[data-route]').forEach(a => a.setAttribute('aria-current', a.dataset.route === active ? 'page' : 'false'));
+    const selected = document.querySelector('.main-nav [aria-current="page"]');
+    const menu = selected?.closest("nav");
+    if (menu && menu.scrollWidth > menu.clientWidth) {
+      const bounds = menu.getBoundingClientRect();
+      const item = selected.getBoundingClientRect();
+      if (item.left < bounds.left) menu.scrollLeft += Math.floor(item.left - bounds.left);
+      else if (item.right > bounds.right) menu.scrollLeft += Math.ceil(item.right - bounds.right);
+    }
     let view;
     if (route === 'home') view = homeView(api);
     else if (route === 'learn') view = curriculumView(api, param);
