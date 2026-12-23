@@ -79,3 +79,18 @@ test('invalid dates, array holes and prototype fields are rejected without chang
   Object.defineProperty(envelope.state, '__proto__', { value: { polluted: true }, enumerable: true });
   assert.throws(() => parseBackup(JSON.stringify(envelope), catalog)); assert.equal({}.polluted, undefined);
 });
+
+test('latest backup can be imported and reading it does not move this tab’s write baseline', () => {
+  const device=memory(), tab=createRepository(device,catalog), peer=createRepository(device,catalog);
+  const first=tab.save(tab.load().state).state;
+  const original=tab.raw();
+  const current=peer.save(peer.load().state).state;
+  assert.deepEqual(parseBackup(tab.latestBackup(),catalog),current);
+  assert.equal(tab.raw(),original);
+  assert.equal(tab.save(first).reason,'conflict');
+  device.setItem(STORAGE_KEY,'invalid');
+  assert.throws(()=>tab.latestBackup());
+  assert.equal(device.getItem(STORAGE_KEY),'invalid');
+  device.removeItem(STORAGE_KEY);
+  assert.equal(tab.latestBackup(),null);
+});

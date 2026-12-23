@@ -126,3 +126,7 @@
 - Rationale: common credentials without data mixing, destructive migration or repository merger. App reset remains local to its own database namespace; shared-browser logout clears both UIs.
 - Affected: migration 008, cloud/neon/session/auth-events, app/account UI, database tests, README/architecture/account contract and gallery metadata.
 - Review: preserve migration 001–007 checksums; verify actual JWT binding, both apps, browser sessions and old data evidence. Keep known WebKit cookie limitation visible. Do not store tokens in Web Storage or widen Auth origins.
+
+## 2026-12-24 · 비로그인 기록의 저장 충돌과 백업
+
+다른 탭에서 쓴 내용을 덮어쓰거나 자동 병합하면 진행 중인 모의고사 답안의 출처를 구별하기 어렵다. dist/src/app.js와 dist/src/views/records.js에서 저장하지 못한 변경을 안내하고 이탈과 계정 전환 전에 확인한다. 현재 탭의 백업과 기존의 저장 원본을 유지하며 dist/src/storage.js에서 최신 기기 기록을 별도로 읽고 검사해 복원용 JSON으로 제공한다. 이 읽기는 충돌 검사 기준을 갱신하지 않는다. 추가 서버 전송과 저장 키는 없다. 답안이 다른 두 탭과 손상된 저장본을 검사한다. 브라우저가 강제 종료되면 이탈 경고는 보장되지 않는다.

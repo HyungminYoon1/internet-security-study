@@ -45,6 +45,17 @@ try {
   // Self-checks are temporary and must not cross account or backup boundaries.
   const reviewResponses = new Map();
   let state = loaded.state, storageMessage = loaded.ok ? '' : loaded.message, practice = null, pendingBackup = null;
+  let guestUnsaved = false;
+  function warnOnExit(event) {
+    event.preventDefault();
+    event.returnValue=true;
+  }
+  function markUnsaved(dirty) {
+    if(guestUnsaved===dirty)return;
+    guestUnsaved=dirty;
+    if(dirty)window.addEventListener('beforeunload',warnOnExit);
+    else window.removeEventListener('beforeunload',warnOnExit);
+  }
   let cloud = null, transportPromise = null, accountUser = null, examFinishBusy = false, nextExamCheck = 0;
   const accountModeKey = 'internet-security-account-mode-v1';
   const auth = { mode:'guest', busy:false, error:'', message:'', restoreNotice:'' };
@@ -61,7 +72,11 @@ try {
     generation++;auth.busy=false;
     const dialog=document.querySelector('#confirm-dialog');if(dialog.open)dialog.close('cancel');
     cloud?.stop();cloud=null;accountUser=null; reviewResponses.clear(); practice=null;pendingBackup=null;backupReadId++;
-    const guest=repository.load();state=guest.state;storageMessage=guest.ok?'':guest.message;
+    if(!guestUnsaved){
+      const guest=repository.load();
+      state=guest.state;
+      storageMessage=guest.ok?'':guest.message;
+    }
     auth.mode='guest';auth.error='';auth.restoreNotice=message;auth.message=message;render();
   }
   async function checkIdentity(){
@@ -84,7 +99,8 @@ try {
     }
     result = repository.save(next);
     state = result.ok ? result.state : next;
-    if (!result.ok) storageMessage = result.message;
+    markUnsaved(!result.ok);
+    storageMessage = result.ok ? '' : result.message;
     updateShell();
     return result;
   }
@@ -94,7 +110,9 @@ try {
     const notice = document.querySelector('#storage-notice'); notice.hidden = !storageMessage; notice.replaceChildren();
     if (storageMessage) notice.append(el('span', {}, storageMessage), ' ', el('a', { href: '#records', class: 'link' }, '기록·백업'));
     document.querySelector('#due-count').textContent = String(data.objectives.filter(o => o.exam === state.settings.exam && reviewState(state.attempts, o.id).due).length);
-    document.querySelector('#storage-mode').textContent=cloud?'계정 기록 · 기기에 전송 대기본 보관':'비로그인 · 이 브라우저에 저장';
+    document.querySelector('#storage-mode').textContent=cloud?'계정 기록 · 기기에 전송 대기본 보관':
+      guestUnsaved?'자동 저장 중단 · 변경 내용은 이 탭에만 보관 중':
+      storageMessage?'비로그인 · 저장 상태 확인 필요':'비로그인 · 이 브라우저에 저장';
     document.querySelector('#sync-summary').textContent=!cloud?'로그인·동기화':cloud.error||cloud.blocked||cloud.conflicts.length?'동기화 확인 필요':cloud.busy?'동기화 중…':cloud.pendingCount?`${cloud.pendingCount}건 전송 대기`:'계정·동기화';
     const accountNotice=document.querySelector('#account-notice');
     const accountMessage=cloud?.error||(cloud?.blocked?'자동 동기화를 멈췄습니다. 계정 화면에서 기록을 확인해 주세요.':cloud?.conflicts.length?'다른 기기의 변경과 충돌한 항목이 있습니다. 계정 화면에서 선택해 주세요.':!cloud?auth.restoreNotice:'');
@@ -168,6 +186,7 @@ try {
   }
   async function connectAccount(expectedId=null){
     if(auth.busy)return;
+    if(expectedId && guestUnsaved)return;
     const attempt=++generation;
     auth.busy=true;auth.error='';auth.message='';render();
     try{
@@ -178,11 +197,16 @@ try {
           'WEB LAB 계정에서 로그인과 이메일 인증을 마친 뒤 다시 연결해 주세요.');
         return;
       }
+      if(guestUnsaved){
+        const current=state;
+        if(expectedId || !await confirmAction('계정 기록으로 전환할까요?',
+          '이 탭의 저장되지 않은 답안이 사라집니다. 보관하려면 취소하고 기록·백업에서 현재 기록을 내려받으세요.') || current!==state)return;
+      }
       cloud?.stop();practice=null; reviewResponses.clear(); pendingBackup=null;accountUser=user;auth.mode='account';auth.restoreNotice='';
       deviceId=loadDeviceId(storage);
       const session=createCloudSession({storage,catalog:data,user,transport:client,deviceId,
         onChange:()=>{if(attempt===generation)cloudChanged();}});
-      cloud=session;rememberMode('account:'+user.id);
+      markUnsaved(false);cloud=session;storageMessage='';rememberMode('account:'+user.id);
       lastPassivePull=Date.now();
       await session.start();
       if(attempt===generation&&!session.state)navigate('account');
@@ -274,6 +298,14 @@ try {
     flagExam(id) { tick(); if (!state.activeExam) return; const exam = state.activeExam;const flagged=exam.flagged.includes(id)?exam.flagged.filter(q=>q!==id):[...exam.flagged,id];if(cloud)return saveCloudExam({flagged});commit({ ...state, activeExam: { ...exam, flagged } }); render(); },
     async submitExam() { tick(); if (!state.activeExam) return; const unanswered = state.activeExam.questionIds.length - Object.keys(state.activeExam.answers).length; if (await confirmAction('모의고사를 제출할까요?', `미응답 ${unanswered}문항이 있습니다. 제출하면 정답과 해설을 확인할 수 있으며 답안을 바꿀 수 없습니다.`)) completeExam(); },
     exportBackup() { try { download(makeBackup(state), `internet-security-backup-${new Date().toISOString().slice(0, 10)}.json`); } catch (error) { toast(error.message); } },
+    exportLatest() {
+      if(cloud)return;
+      try {
+        const latest=repository.latestBackup();
+        if(latest===null){toast('기기에 저장된 기록이 없습니다.');return;}
+        download(latest,'internet-security-device-latest.json');
+      } catch {toast('기기 최신 기록을 백업하지 못했습니다. 현재 기록과 저장 원본을 먼저 보관하세요.');}
+    },
     exportRaw() { const raw = repository.raw(); if (raw) download(raw, 'internet-security-stored-original.txt', 'text/plain'); },
     async previewBackup(file) {
       const readId = ++backupReadId;
@@ -287,14 +319,14 @@ try {
       if (!pendingBackup || !await confirmAction('백업으로 교체할까요?', '현재 이 앱의 학습 기록을 검사한 백업으로 교체합니다. 필요한 현재 기록은 먼저 내려받아 보관해 주세요.')) return;
       const result = repository.restore(pendingBackup.json);
       if (!result.ok) { toast(result.message); return; }
-      backupReadId++; state = result.state; reviewResponses.clear(); pendingBackup = null; practice = null; storageMessage = ''; render(true); tick(); toast('백업을 복원했습니다.');
+      backupReadId++; markUnsaved(false); state = result.state; reviewResponses.clear(); pendingBackup = null; practice = null; storageMessage = ''; render(true); tick(); toast('백업을 복원했습니다.');
     },
     async resetRecords() {
       if(cloud){if(!await confirmAction('계정의 학습 기록을 초기화할까요?','이 계정의 모든 기기에 적용됩니다. 현재 기록을 백업 파일로 내려받은 뒤 초기화합니다. 다른 기기의 미전송 기록은 자동으로 합쳐지지 않습니다. 비로그인 기록은 그대로 남습니다.'))return;api.exportBackup();try{if(await cloud.reset()){ reviewResponses.clear(); practice=null;pendingBackup=null;render();toast('계정 학습 기록을 초기화했습니다.');}}catch(error){toast(error.message);}return;}
       if (!await confirmAction('이 앱의 기록을 초기화할까요?', '학습·풀이·모의고사 기록을 이 브라우저에서 삭제합니다. 필요한 기록은 먼저 백업하세요. 다른 앱의 기록은 건드리지 않습니다.')) return;
       const result = repository.reset();
       if (!result.ok) { toast(result.message); return; }
-      backupReadId++; state = result.state; reviewResponses.clear(); storageMessage = ''; practice = null; pendingBackup = null; render(true); toast('이 앱의 기록을 초기화했습니다.');
+      backupReadId++; markUnsaved(false); state = result.state; reviewResponses.clear(); storageMessage = ''; practice = null; pendingBackup = null; render(true); toast('이 앱의 기록을 초기화했습니다.');
     }
   };
   function selectScope(exam) {
@@ -340,6 +372,7 @@ try {
   }));
   document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); document.querySelector('#main').focus(); });
   window.addEventListener('hashchange', () => enterRoute(true));
+
   window.addEventListener('storage', event => { if(cloud&&(event.key===cloud.key||event.key===null))cloud.storageChanged();if (!cloud&&(event.key === STORAGE_KEY || event.key === null)) { storageMessage = '다른 탭에서 저장소가 바뀌었습니다. 현재 기록을 백업한 뒤 새로고침해 주세요.'; updateShell(); } });
   document.addEventListener('visibilitychange', () => {
     if(document.hidden)return;

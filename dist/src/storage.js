@@ -1,4 +1,4 @@
-import { initialState, validateState, parseBackup, MAX_BYTES } from './domain/backup.js';
+import { initialState, validateState, parseBackup, makeBackup, MAX_BYTES } from './domain/backup.js';
 export const STORAGE_KEY = 'internet-security-study-v1';
 
 export function createRepository(storage, catalog) {
@@ -48,5 +48,12 @@ export function createRepository(storage, catalog) {
       return { ok: true, state: initialState() };
     } catch { return { ok: false, message: '기록을 지우지 못했습니다.' }; }
   }
-  return { load, save: state => save(state), restore, reset, raw: () => baseline ?? null };
+  // Reading the latest file must not advance the conflict check for this tab.
+  function latestBackup() {
+    const raw=storage.getItem(STORAGE_KEY);
+    if(raw===null)return null;
+    if(new TextEncoder().encode(raw).length>MAX_BYTES)throw new RangeError('기기 기록 크기 제한');
+    return makeBackup(validateState(JSON.parse(raw),catalog));
+  }
+  return { load, save: state => save(state), restore, reset, latestBackup, raw: () => baseline ?? null };
 }
