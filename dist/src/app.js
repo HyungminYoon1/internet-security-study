@@ -290,7 +290,14 @@ try {
       practice.feedback = attempt; practice.results.push(attempt); render(false, 'feedback');
     },
     nextPractice() { if (!practice?.feedback) return; practice.position++; practice.feedback = null; practice.selected = null; practice.confidence = 'unsure'; practice.hinted = false; render(true); },
-    endPractice() { practice = null; navigate('practice'); },
+    async endPractice() {
+      const current = practice, from = location.hash;
+      if (unfinishedPractice() && (!await confirmAction('연습을 끝내고 목록으로 돌아갈까요?',
+        '이미 채점한 기록은 남습니다. 진행 중인 연습과 아직 채점하지 않은 답은 사라집니다.') ||
+        current !== practice || from !== location.hash)) return;
+      practice = null;
+      navigate('practice');
+    },
     bookmark(id) { commit({ ...state, bookmarks: toggleBookmark(data,state.bookmarks,id) }); render(); },
     async startExam(count) {
       if (state.activeExam) { navigate('exam'); return; }
