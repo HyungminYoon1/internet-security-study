@@ -256,7 +256,11 @@ try {
         }
       }
     },
-    startPractice({ questionId, objectiveId, week, exam = state.settings.exam, count = 10, daily = false, diagnostic = false } = {}) {
+    async startPractice({ questionId, objectiveId, week, exam = state.settings.exam, count = 10, daily = false, diagnostic = false } = {}) {
+      const current = practice, from = location.hash;
+      if (unfinishedPractice() && (!await confirmAction('새 연습을 시작할까요?',
+        '이미 채점한 기록은 남습니다. 진행 중인 연습과 아직 채점하지 않은 답은 사라집니다.') ||
+        current !== practice || from !== location.hash)) return;
       try {
         const seed = uid('practice');
         let selected;
